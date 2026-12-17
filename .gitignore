@@ -1,0 +1,8 @@
+node_modules/
+public/
+dist/
+.vercel/
+.env*
+__pycache__/
+*.pyc
+bake/

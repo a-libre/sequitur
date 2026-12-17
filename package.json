@@ -1,0 +1,19 @@
+{
+  "name": "sequitur",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An argument checker: formal logic, a built-in prover, hidden premises and recomputed statistics.",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node tests/test_engine.js && node tests/test_stats.js && node --test tests/server.test.js"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "linkedom": "0.18.15",
+    "undici": "8.14.1"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "3.11.174"
+  }
+}

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en"<!--HTML_ATTRS-->>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequitur argument checker</title>
+<meta name="description" content="Paste a paper, an essay or a post. Sequitur writes the argument in formal logic, tests each step with a prover, finds the unstated premises, and recomputes the statistics.">
+<meta name="claude:search" content="Sequitur is an argument checker. Paste a paper, an essay or a post, and it maps the argument, writes it in formal logic, tests each step with a built-in prover, finds the unstated premises the conclusion needs, and recomputes reported statistics. Every finding is labelled as machine-checked or judged. It is a dark, text-focused tool built around numbered proof sheets. Other names for it: logic checker, validity checker, paper checker, premise finder.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230e1412'/%3E%3Cg fill='%23f0d171'%3E%3Ccircle cx='16' cy='9' r='3.2'/%3E%3Ccircle cx='8.5' cy='22' r='3.2'/%3E%3Ccircle cx='23.5' cy='22' r='3.2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Sequitur: a logic lecture's blackboard. One column of numbered proof lines; chalk yellow marks what was added or can be acted on. */
+  --board:#0e1412; --panel:#151c19; --panel-2:#1b2420; --rule:#2a3530; --chalk:#e9ece5; --dust:#9ba79f;
+  --yellow:#f0d171; --ok:#86d9a8; --bad:#ff8f7e; --warn:#f2b86a; --judged:#b9a9f7; --machine:#8ccbe6;
+  --serif:"STIX Two Text","STIX Two Math",Georgia,"Times New Roman",serif;
+  --sans:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--board);color:var(--chalk);font:400 16px/1.55 var(--sans);overflow-wrap:break-word}
+main{max-width:46rem;margin:0 auto;padding:0 16px 72px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;text-wrap:balance;margin:0}
+p{margin:0 0 .6em} a{color:var(--yellow)} :focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+.fine{font-size:.86rem;color:var(--dust)} [hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--rule)}
+.mark{font:italic 600 1.25rem/1 var(--serif);color:var(--chalk);text-decoration:none;letter-spacing:.01em}
+.mark b{color:var(--yellow);font-style:normal;font-weight:400;margin-right:.3em}
+.top nav a{font-size:.9rem;color:var(--dust);text-decoration:none;border-bottom:1px solid var(--rule)}
+</style>
+<header class="top">
+  <a class="mark" href="#top"><b aria-hidden="true">&there4;</b>Sequitur</a>
+  <nav><a href="#how">How it works</a></nav>
+</header>
+
+<main id="top">
+
+<style>
+.hero{padding:34px 0 22px}
+.eyebrow{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--dust);margin:0 0 10px}
+.hero h1{font-size:clamp(2.1rem,8.2vw,3.3rem);line-height:1.04;font-weight:400;letter-spacing:-.01em}
+.hero h1 em{color:var(--yellow);font-style:italic}
+.rule-line{font:italic 400 1.05rem/1.3 var(--serif);color:var(--dust);margin:14px 0 14px;display:flex;flex-wrap:wrap;gap:.45em;align-items:baseline}
+.rule-line b{font-style:normal;font-weight:400;color:var(--yellow);font-size:1.35rem;line-height:1}
+.lede{font-size:1.06rem;max-width:36rem;color:#d5dad0;margin:0}
+</style>
+<section class="hero">
+  <p class="eyebrow">Argument checker</p>
+  <h1>Does the conclusion <em>follow</em>?</h1>
+  <p class="rule-line" aria-hidden="true"><span>premises</span><b>&#8866;</b><span>conclusion</span></p>
+  <p class="lede">Paste a paper, an essay or a post. Sequitur writes the argument out in formal logic, tests each step with a prover, finds the premises the author left unstated, and recomputes the statistics.</p>
+</section>
+
+<style>
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:16px}
+label.lab,.edlab{display:block;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dust);margin-bottom:6px}
+textarea,input[type=text],input[type=password],select{width:100%;background:#0a0f0d;color:var(--chalk);border:1px solid var(--rule);border-radius:4px;padding:10px 12px;font:inherit}
+textarea{min-height:9.5rem;resize:vertical;line-height:1.5}
+select{width:auto;max-width:100%;padding:9px 10px}
+.row{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;margin-top:12px}
+.row .grow{flex:1 1 auto}
+.btn{appearance:none;border:1px solid var(--yellow);background:var(--yellow);color:#17140a;font:700 1rem/1 var(--sans);padding:13px 18px;border-radius:4px;cursor:pointer}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.ghost{background:transparent;color:var(--yellow);font-weight:600}
+.btn.small{padding:10px 14px;font-size:.92rem}
+.filebtn{display:inline-flex;align-items:center;gap:8px;border:1px dashed var(--dust);color:var(--chalk);padding:9px 12px;border-radius:4px;font-size:.92rem;cursor:pointer;position:relative}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.filebtn:focus-within{outline:2px solid var(--yellow);outline-offset:2px}
+#count{font-size:.84rem;color:var(--dust)}
+#input-msg{margin:12px 0 0;font-size:.92rem;color:var(--warn)}
+.notice{margin:12px 0 0;padding:10px 12px;border-left:3px solid var(--warn);background:var(--panel-2);font-size:.92rem}
+#run-error{margin:14px 0 0;padding:12px 14px;border-left:3px solid var(--bad);background:var(--panel-2)}
+.depth{display:flex;align-items:center;gap:8px;font-size:.92rem;color:var(--dust)}
+#hosted{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
+#via,#via-claude{margin:0 0 8px;font-size:.92rem;color:#cdd3c9}
+.keybox{border:1px solid var(--rule);border-radius:6px;background:var(--panel-2)}
+.keybox>summary{cursor:pointer;padding:10px 12px;font-weight:600;font-size:.92rem}
+.keybody{padding:2px 12px 12px}
+.keybody .row{margin-top:0} .keybody input[type=password]{flex:1 1 14rem;width:auto;min-width:0}
+.check{display:flex;align-items:center;gap:8px;margin:10px 0 8px;font-size:.92rem}
+.check input{width:1.1rem;height:1.1rem;accent-color:var(--yellow)}
+#key-msg{margin:8px 0 0;font-size:.9rem;color:var(--warn)}
+</style>
+<section id="input" class="card" aria-label="Text to check">
+  <form id="form">
+    <label class="lab" for="src">Text to check</label>
+    <textarea id="src" rows="7" placeholder="Paste the text here, or paste a link to an article, a paper or a post." spellcheck="false"></textarea>
+    <div class="row">
+      <label class="filebtn">Open a PDF or text file<input type="file" id="file" accept=".pdf,.txt,.md,.markdown,.tex,.html,.htm,text/plain,application/pdf"></label>
+      <span id="count" class="grow" role="status"></span>
+    </div>
+    <div class="row">
+      <label class="depth" for="depth" id="depth-wrap">Depth
+        <select id="depth">
+          <option value="thorough">Thorough, a few minutes</option>
+          <option value="quick">Quicker, less careful</option>
+        </select>
+      </label>
+      <span class="grow"></span>
+      <button type="button" id="run" class="btn">Check this argument</button>
+    </div>
+    <div id="hosted" hidden>
+      <p id="via" role="status"></p>
+      <p id="via-claude" hidden>If you have a Claude account, you can also <a href="#" rel="noopener">open Sequitur inside Claude</a>, where it runs under your own plan.</p>
+      <details id="keybox" class="keybox">
+        <summary>Use your own Anthropic API key</summary>
+        <div class="keybody">
+          <label class="lab" for="key">Anthropic API key</label>
+          <div class="row">
+            <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+            <button type="button" id="key-use" class="btn small">Use this key</button>
+            <button type="button" id="key-forget" class="btn small ghost" hidden>Forget the key</button>
+          </div>
+          <label class="check"><input type="checkbox" id="key-keep"> Keep the key until this tab is closed</label>
+          <p class="fine" style="margin:0">The key goes from your browser straight to Anthropic. It is never sent to this site. It is held in memory only, unless you tick the box. Anthropic charges your account for the checks that you run with it.</p>
+          <p id="key-msg" role="status" hidden></p>
+        </div>
+      </details>
+    </div>
+    <p id="input-msg" role="status" hidden></p>
+    <p id="unavailable" class="notice" hidden>Checking your own text needs this page to be open inside Claude, with Claude allowed to run. The worked examples below run in full without it.</p>
+    <p class="fine" id="privacy" style="margin:12px 0 0">A link is read through your Exa connector, if you have added one to Claude. Your text is sent to Claude under your own account. A copy of your last check is kept in this browser and nowhere else.</p>
+  </form>
+</section>
+<p id="run-error" role="alert" hidden></p>
+
+<style>
+.sec-title{font-size:1.5rem;line-height:1.15;margin:0 0 8px}
+.sec-lead{color:#cdd3c9;max-width:38rem;margin:0 0 16px}
+.block{margin-top:44px}
+#progress{margin-top:28px}
+.stages{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.stage{display:grid;grid-template-columns:2rem 1fr auto;gap:10px;align-items:start;padding:11px 0;border-bottom:1px solid var(--rule);color:var(--dust)}
+.stage.run,.stage.done{color:var(--chalk)}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px} .phead .sec-title{margin:0}
+.resume{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:0 0 14px;padding:12px 14px;border:1px solid var(--yellow);border-radius:6px;background:rgba(240,209,113,.06)}
+.resume p{margin:0;flex:1 1 14rem}
+.linkbtn{appearance:none;background:none;border:0;padding:6px 0 2px;margin:2px 0 0;color:var(--yellow);font:600 .86rem/1.2 var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.confirm{margin:8px 0 2px;padding:10px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--panel-2);display:flex;flex-wrap:wrap;gap:8px;color:var(--chalk)}
+.confirm p{flex:1 1 100%;margin:0;font-size:.9rem}
+details.ran{border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
+details.ran>summary{cursor:pointer;padding:12px 14px;font-weight:600;font-size:.95rem;list-style:none}
+details.ran>summary::-webkit-details-marker{display:none}
+details.ran>summary::before{content:"+";font:400 1.15rem/1 var(--serif);color:var(--yellow);margin-right:.5em}
+details.ran[open]>summary::before{content:"\2212"}
+details.ran .stages{margin:0 14px 6px}
+.stage.stop .smark{border-color:var(--warn);color:var(--warn)}
+.smark{width:1.6rem;height:1.6rem;border:1px solid var(--rule);border-radius:50%;display:grid;place-items:center;font:600 .8rem/1 var(--sans);font-variant-numeric:tabular-nums}
+.stage.done .smark{border-color:var(--ok);color:var(--ok)} .stage.fail .smark{border-color:var(--bad);color:var(--bad)}
+.stage.run .smark{border-color:var(--rule);border-top-color:var(--yellow);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.slabel{font-weight:600} .swho{font-weight:400;font-size:.8rem;color:var(--dust);margin-left:.4em;white-space:nowrap}
+.snote{font-size:.88rem;color:var(--dust);margin-top:2px}
+.stime{font-size:.84rem;color:var(--dust);font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+<section id="progress" aria-live="polite" hidden></section>
+
+<style>
+.examples{margin-top:36px}
+.examples h2{font:600 .8rem/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--dust);margin:0 0 10px}
+#tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tab{appearance:none;background:transparent;border:1px solid var(--rule);color:var(--chalk);font:600 .92rem/1 var(--sans);padding:10px 14px;border-radius:999px;cursor:pointer}
+.tab.on{border-color:var(--yellow);color:var(--yellow);background:rgba(240,209,113,.08)}
+.tab:disabled{opacity:.5;cursor:default}
+.legend{margin-top:18px;display:grid;gap:8px;font-size:.9rem;color:#cdd3c9;border-top:1px solid var(--rule);padding-top:14px}
+.legend p{margin:0}
+.prov{display:inline-block;font:700 .66rem/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:4px 6px;vertical-align:middle;white-space:nowrap}
+.prov.machine{color:var(--machine);border:1px solid var(--machine);border-radius:2px}
+.prov.judged{color:var(--judged);border:1px dashed var(--judged);border-radius:999px;padding:4px 8px}
+.chip{display:inline-block;font:700 .72rem/1 var(--sans);letter-spacing:.04em;padding:5px 9px;border-radius:999px;border:1px solid currentColor;vertical-align:middle;white-space:nowrap}
+.chip.ok{color:var(--ok)} .chip.bad{color:var(--bad)} .chip.warn{color:var(--warn)} .chip.mid{color:#cfd88f} .chip.muted{color:var(--dust)}
+</style>
+<section class="examples" aria-label="Worked examples">
+  <h2>Worked examples</h2>
+  <div id="tabs"></div>
+  <div class="legend">
+    <p><span class="prov machine">machine-checked</span> was computed on this page by a prover or by arithmetic. It is exact for the formulas and numbers shown.</p>
+    <p><span class="prov judged">judged</span><span id="legend-judged"> is Claude&rsquo;s assessment against a named standard. It can be disputed.</span></p>
+  </div>
+</section>
+
+<style>
+#report{margin-top:26px}
+.banner{border:1px solid var(--rule);border-radius:6px;padding:12px 14px;background:var(--panel-2);font-size:.94rem}
+.banner p{margin:6px 0 0;color:#cdd3c9}
+.banner-tag{font:700 .68rem/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--board);background:var(--dust);padding:4px 7px;border-radius:2px}
+.banner-tag.mine{background:var(--yellow)}
+.extext p{margin:0 0 .7em;color:var(--chalk)}
+.verdict{margin-top:18px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;padding:20px 16px 18px;background:var(--panel);border:1px solid var(--rule);border-top:3px solid var(--dust);border-radius:6px}
+.verdict.ok{border-top-color:var(--ok)} .verdict.bad{border-top-color:var(--bad)} .verdict.warn{border-top-color:var(--warn)}
+.vglyph{font:400 3.4rem/.9 var(--serif);color:var(--dust);min-width:1.1em;text-align:center}
+.verdict.ok .vglyph{color:var(--ok)} .verdict.bad .vglyph{color:var(--bad)} .verdict.warn .vglyph{color:var(--warn)}
+.kicker{font:600 .74rem/1.2 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--dust);margin:0 0 6px}
+.vlabel{font-size:clamp(1.55rem,6vw,2.1rem);line-height:1.1;font-weight:400}
+.thesis{margin:12px 0 0;font:italic 400 1.08rem/1.4 var(--serif);color:#dfe3da}
+.thesis-tag{display:block;font:600 .7rem/1.4 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--dust)}
+.vhead{margin:14px 0 0;font-weight:600;font-size:1.04rem} .vexp{margin:8px 0 0;color:#d5dad0}
+.vprov{margin:10px 0 0;font-size:.84rem;color:var(--dust)}
+.tally{display:grid;gap:6px;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:.9rem}
+.tally div{display:grid;grid-template-columns:8.6rem 1fr;gap:10px;align-items:center} .tally dt,.tally dd{margin:0}
+.note-edit{margin:12px 0 0;font-size:.88rem;color:var(--warn)}
+@media (max-width:420px){.verdict{grid-template-columns:1fr}.vglyph{text-align:left;font-size:2.8rem}}
+
+.sheet{margin-top:18px;background:var(--panel);border:1px solid var(--rule);border-top:3px solid var(--dust);border-radius:6px;overflow:hidden}
+.sheet.ok{border-top-color:var(--ok)} .sheet.bad{border-top-color:var(--bad)} .sheet.warn{border-top-color:var(--warn)}
+.sheet-head{padding:16px 16px 12px}
+.sheet-head h3{font-size:1.3rem;line-height:1.2}
+.sheet-verdict{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 8px}
+.sglyph{font:400 1.5rem/1 var(--serif);color:var(--dust)}
+.sheet.ok .sglyph{color:var(--ok)} .sheet.bad .sglyph{color:var(--bad)} .sheet.warn .sglyph{color:var(--warn)}
+.sheet-sum{margin:0;color:#d5dad0}
+.lines{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.line{display:grid;grid-template-columns:2.7rem 1fr;gap:0 4px;padding:12px 16px 12px 8px;border-bottom:1px solid var(--rule)}
+.ln{font:400 1.05rem/1.5 var(--serif);color:var(--dust);text-align:right;padding-right:10px;font-variant-numeric:tabular-nums}
+.reading{margin:0;font-size:1rem}
+.formula{margin:4px 0 0;font:400 1.06rem/1.45 var(--serif);color:#c3ccbf;overflow-wrap:anywhere}
+.formula.err .raw{color:var(--bad);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem}
+.ferr{margin:4px 0 0;font-size:.88rem;color:var(--bad)}
+.quote{margin:6px 0 0;font-size:.86rem;color:var(--dust);font-style:italic}
+.tags{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:.72rem;letter-spacing:.04em;color:var(--dust);border:1px solid var(--rule);border-radius:2px;padding:2px 6px}
+.tag.added{color:var(--yellow);border-color:rgba(240,209,113,.45)} .tag.idle{color:var(--warn);border-color:rgba(242,184,106,.45)}
+.line.bridge{background:rgba(240,209,113,.055);box-shadow:inset 3px 0 0 var(--yellow)}
+.line.bridge .ln{color:var(--yellow)}
+.lbl{font:600 .7rem/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--dust);margin-right:.35em}
+.why{margin:8px 0 0;font-size:.94rem;color:#d5dad0}
+.assess{margin:10px 0 0;padding:10px 12px;border:1px dashed rgba(185,169,247,.5);border-radius:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.assess p{flex:1 1 100%;margin:0;font-size:.95rem}
+.mfact{margin:10px 0 0;font-size:.9rem;color:#cdd3c9}
+.line.therefore{border-top:3px double var(--dust);border-bottom:0;padding-top:14px;padding-bottom:16px}
+.line.therefore .ln{font-size:1.5rem;line-height:1.1;color:var(--chalk)}
+.line.therefore .reading{font-weight:600}
+.qed{margin:8px 0 0;font-size:.9rem;color:var(--ok)} .sheet.warn .qed{color:var(--warn)}
+.shift,.modal{margin:0;padding:12px 16px;border-top:1px solid var(--rule)}
+.shift{display:flex;flex-wrap:wrap;gap:8px;align-items:center} .shift p{flex:1 1 100%;margin:0;font-size:.95rem}
+.modal-lead{margin:0 0 8px;font-size:.92rem;color:#cdd3c9}
+.systems{display:flex;flex-wrap:wrap;gap:6px}
+.sys{font-size:.82rem;border:1px solid var(--rule);border-radius:3px;padding:5px 8px;color:var(--dust)}
+.sys b{font:600 .95rem/1 var(--serif);margin-right:.25em;color:var(--chalk)}
+.sys.ok{border-color:rgba(134,217,168,.55);color:var(--ok)} .sys.bad{border-color:rgba(255,143,126,.5);color:var(--bad)}
+.sys.chosen{box-shadow:0 0 0 1px var(--chalk)}
+details.more{border-top:1px solid var(--rule)}
+details.more>summary{cursor:pointer;padding:12px 16px;font-weight:600;font-size:.95rem;color:var(--chalk);list-style:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"+";font:400 1.15rem/1 var(--serif);color:var(--yellow);width:1rem;text-align:center}
+details.more[open]>summary::before{content:"\2212"}
+.more-body{padding:0 16px 14px;font-size:.95rem;color:#d5dad0}
+.banner details.more{border-top:0;margin-top:8px} .banner details.more>summary{padding:6px 0} .banner .more-body{padding:6px 0 0}
+ul.cm,ul.plain{margin:6px 0 0;padding-left:1.15rem} ul.cm li,ul.plain li{margin:0 0 6px}
+ul.cm{font-family:var(--serif);font-size:1.02rem;color:var(--chalk)}
+ol.proof{margin:8px 0 0;padding-left:2rem;font-size:.92rem} ol.proof li{margin:0 0 6px;padding-left:2px}
+.pf{font:400 1rem/1.4 var(--serif);color:var(--chalk);display:block;overflow-wrap:anywhere} .pw{font-size:.8rem;color:var(--dust)}
+dl.vocab{margin:4px 0 0;display:grid;gap:6px} dl.vocab div{display:grid;grid-template-columns:minmax(7rem,38%) 1fr;gap:10px}
+dl.vocab dt{font:400 1rem/1.4 var(--serif);color:var(--chalk);overflow-wrap:anywhere} dl.vocab dd{margin:0}
+.ed{display:grid;gap:10px;margin-top:8px} .edrow{display:block}
+.edrow input{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88rem}
+.edhint{display:block;font-size:.78rem;color:var(--dust);margin-top:3px}
+.edbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+
+.nums,.steps,.over{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.num,.step,.over li{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:14px 16px;box-shadow:inset 3px 0 0 var(--rule)}
+.num.bad,.step.bad{box-shadow:inset 3px 0 0 var(--bad)} .num.warn,.step.warn,.over li{box-shadow:inset 3px 0 0 var(--warn)} .num.ok,.step.ok{box-shadow:inset 3px 0 0 var(--ok)}
+.num-head,.step-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.num-what{margin:0 0 4px;font-size:.9rem;color:var(--dust)} .num-detail{margin:0;font-size:1rem}
+.flow{margin:0 0 10px;padding:10px 12px;background:#0f1513;border-radius:4px;font-size:.95rem}
+.flow p{margin:0 0 4px} .flow .to p{font-weight:600;margin:0}
+.arrow{color:var(--yellow);font-size:.82rem;margin:4px 0} .arrow span{color:var(--dust);margin-left:.4em}
+.std,.need{font-size:.94rem;color:#d5dad0} .step p:last-child,.over li p:last-child{margin-bottom:0}
+.claim{font:italic 400 1.05rem/1.4 var(--serif)}
+
+ul.tree{list-style:none;margin:0;padding:0} ul.tree ul.tree{margin:6px 0 0}
+ul.tree li{margin:0 0 8px}
+.tn{display:grid;gap:2px;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--panel)}
+.trole{font:700 .66rem/1.3 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--dust)}
+.tn.r-conclusion{border-color:var(--chalk)} .tn.r-conclusion .trole{color:var(--chalk)}
+.tn.r-evidence .trole{color:var(--machine)} .tn.r-intermediate .trole{color:var(--yellow)}
+.ttext{font-size:.95rem}
+.tstep{margin:6px 0 0 10px;padding:0 0 0 12px;border-left:1px solid var(--dust)}
+.tkind{margin:0 0 6px;font-size:.82rem;color:var(--dust);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.export{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.copy-area{flex:1 1 100%;min-height:10rem;font:400 .82rem/1.4 ui-monospace,Menlo,Consolas,monospace}
+</style>
+<div id="report"></div>
+
+<style>
+#how{margin-top:64px;padding-top:28px;border-top:1px solid var(--rule)}
+#how h2{font-size:1.7rem;margin-bottom:12px} #how h3{font-size:1.15rem;margin:26px 0 8px}
+ol.how{margin:0;padding:0;list-style:none;counter-reset:how;display:grid;gap:12px}
+ol.how li{counter-increment:how;display:grid;grid-template-columns:2rem 1fr;gap:8px}
+ol.how li::before{content:counter(how);font:400 1.3rem/1.2 var(--serif);color:var(--yellow);text-align:right;padding-right:6px}
+ol.how b{display:block}
+.syntax{width:100%;border-collapse:collapse;font-size:.92rem}
+.syntax td{padding:7px 8px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.syntax td:first-child{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.86rem;color:var(--chalk);white-space:nowrap;padding-right:14px}
+.scroll{overflow-x:auto}
+</style>
+<section id="how">
+  <h2>How it works</h2>
+  <p id="how-who">On this page, the language model is Claude, and it runs under your own Claude account.</p>
+  <ol class="how">
+    <li><div><b>Map.</b> A language model reads the text and lists its claims, and how each claim is meant to support the next.</div></li>
+    <li><div><b>Translate.</b> The model writes each inference in formal logic, using only what the author states.</div></li>
+    <li><div><b>Prove.</b> A prover built into this page tests each inference. It either finds a derivation, or it builds a concrete situation in which the premises are true and the conclusion is false.</div></li>
+    <li><div><b>Repair.</b> When an inference fails, the model proposes the premises that are missing. The prover then confirms that they close the gap and that each one is needed.</div></li>
+    <li><div><b>Recompute.</b> Reported statistics are recalculated from the numbers printed in the text: p-values from test statistics, percentages from counts, and more.</div></li>
+    <li><div><b>Judge.</b> The model rates the added premises, and the steps that no logic can certify, against named standards of reasoning.</div></li>
+  </ol>
+
+  <h3>Links, and interrupted checks</h3>
+  <ul class="plain">
+    <li id="how-links">You can paste a link in place of the text. This page cannot open websites by itself, so the link is read through the Exa connector on your own Claude account. If you have not added that connector, or the site blocks readers, paste the text.</li>
+    <li>Each step&rsquo;s result is saved in this browser as soon as it finishes. If a check is stopped or fails, you can resume it, and only the unfinished steps are run.</li>
+    <li>You can also run any single step again. The later steps that depend on it are then redone.</li>
+  </ul>
+
+  <h3>What it cannot do</h3>
+  <ul class="plain">
+    <li>It does not test whether the stated premises are true. A valid argument with a false premise still gets a valid mark.</li>
+    <li>The translation from prose into logic is the model&rsquo;s work and can be wrong. Every formula is shown so that you can inspect it, edit it and run the prover again.</li>
+    <li>The prover covers first-order logic with identity, and the modal logics K, D, T, S4 and S5 with fixed domains and rigid names. Some arguments are beyond it, and it says so when it cannot settle one.</li>
+    <li>The statistics checks assume standard tests. A mismatch is a reason to look at the original analysis, not proof of misconduct.</li>
+  </ul>
+
+  <h3>Formula syntax</h3>
+  <p>You only need this if you edit a formula.</p>
+  <div class="scroll"><table class="syntax">
+    <tr><td>Mortal(socrates)</td><td>A predicate applied to a name. Names are lower case.</td></tr>
+    <tr><td>RainsToday</td><td>A whole statement treated as one unit.</td></tr>
+    <tr><td>~A</td><td>It is not the case that A.</td></tr>
+    <tr><td>A &amp; B, A | B</td><td>A and B. A or B.</td></tr>
+    <tr><td>A -&gt; B</td><td>If A, then B.</td></tr>
+    <tr><td>A &lt;-&gt; B</td><td>A if and only if B.</td></tr>
+    <tr><td>all x. (...)</td><td>Everything is such that the body holds of it.</td></tr>
+    <tr><td>some x. (...)</td><td>At least one thing is such that the body holds of it.</td></tr>
+    <tr><td>a = b, a != b</td><td>Identity and non-identity.</td></tr>
+    <tr><td>[]A, &lt;&gt;A</td><td>Necessarily A. Possibly A.</td></tr>
+  </table></div>
+</section>
+
+</main>
+
+<!--SCRIPTS-->
+</body>
+</html>

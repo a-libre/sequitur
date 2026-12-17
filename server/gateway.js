@@ -1,0 +1,94 @@
+'use strict';
+/* The free checks: one call to a model through Vercel AI Gateway.
+ * A deployed function is given the project's OIDC token on every request, so no API key is stored anywhere. */
+
+var GATEWAY = 'https://ai-gateway.vercel.sh/v1/chat/completions';
+
+var LABELS = {
+  'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5',
+  'anthropic/claude-sonnet-5.5': 'Claude Sonnet 5.5',
+  'openai/gpt-5.6-luna': 'GPT 5.6 Luna',
+  'deepseek/deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
+  'zai/glm-5.3-flash': 'GLM 5.3 Flash'
+};
+function label(id) {
+  if (LABELS[id]) return LABELS[id];
+  var name = String(id || '').split('/').pop().replace(/[-_]+/g, ' ').trim();
+  return name ? name.replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : 'a language model';
+}
+
+/* Settings come from environment variables, so the model can be changed without a code change.
+ *   SEQ_MODEL         the gateway model that reads free checks, for example anthropic/claude-haiku-5.5
+ *   SEQ_FREE          "on" to offer free checks
+ *   SEQ_MAX_CHARS     the longest text a free check reads
+ *   SEQ_MAX_OUTPUT    the most tokens one answer may use
+ *   SEQ_ALLOW_MODELS  extra models a request may name, used only for testing on preview deployments
+ *   SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative */
+function config(env) {
+  env = env || process.env;
+  var id = String(env.SEQ_MODEL || '').trim();
+  var allow = String(env.SEQ_ALLOW_MODELS || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  var maxChars = parseInt(env.SEQ_MAX_CHARS, 10);
+  var maxOutput = parseInt(env.SEQ_MAX_OUTPUT, 10);
+  return {
+    free: env.SEQ_FREE === 'on' && !!id,
+    model: { id: id, label: label(id) },
+    allow: allow,
+    maxChars: maxChars >= 1000 && maxChars <= 120000 ? maxChars : 40000,
+    maxOutput: maxOutput >= 1000 && maxOutput <= 64000 ? maxOutput : 16000,
+    artifactUrl: /^https:\/\/claude\.ai\//.test(String(env.SEQ_ARTIFACT_URL || '')) ? env.SEQ_ARTIFACT_URL : ''
+  };
+}
+
+function tokenFrom(req, env) {
+  env = env || process.env;
+  return String((req && req.headers && req.headers['x-vercel-oidc-token']) || env.VERCEL_OIDC_TOKEN || '');
+}
+
+/* Returns { ok: true, text, truncated, usage } or { ok: false, code, http }. Never throws. */
+async function complete(opts) {
+  var fetchImpl = opts.fetch || fetch;
+  var ctl = new AbortController();
+  var timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs || 280000);
+  try {
+    var r = await fetchImpl(GATEWAY, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + opts.token, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: opts.model, messages: [{ role: 'user', content: opts.prompt }], max_tokens: opts.maxOutput }),
+      signal: ctl.signal
+    });
+    var raw = await r.text(), j = null;
+    try { j = JSON.parse(raw); } catch (e) { /* not JSON */ }
+    if (!r.ok) {
+      var err = (j && j.error) || {};
+      var type = String(err.type || ''), msg = String(err.message || '');
+      // the reason is logged without any of the visitor's text
+      console.error('gateway error', r.status, type, msg.slice(0, 300));
+      if (r.status === 402) return { ok: false, http: 402, code: type === 'quota_for_entity_exceeded' || /budget/i.test(msg) ? 'budget_exhausted' : 'free_off' };
+      if (r.status === 429) return { ok: false, http: 429, code: 'busy' };
+      if (r.status === 401 || r.status === 403) return { ok: false, http: 503, code: 'free_off' };
+      if (r.status === 413 || /context length|too long|maximum context|too many tokens/i.test(msg)) return { ok: false, http: 413, code: 'prompt_too_large' };
+      return { ok: false, http: 502, code: 'upstream_error' };
+    }
+    var choice = j && Array.isArray(j.choices) ? j.choices[0] : null;
+    var content = choice && choice.message ? choice.message.content : '';
+    if (Array.isArray(content)) content = content.map(function (p) { return p && typeof p.text === 'string' ? p.text : ''; }).join('');
+    var text = typeof content === 'string' ? content : '';
+    var finish = choice ? String(choice.finish_reason || '') : '';
+    var u = (j && j.usage) || {};
+    var usage = { input: Number(u.prompt_tokens) || 0, output: Number(u.completion_tokens) || 0 };
+    if (!text) {
+      if (finish === 'content_filter') return { ok: false, http: 422, code: 'refused' };
+      if (finish === 'length') return { ok: false, http: 422, code: 'truncated' };
+      return { ok: false, http: 502, code: 'empty_completion' };
+    }
+    return { ok: true, text: text, truncated: finish === 'length', usage: usage };
+  } catch (e) {
+    console.error('gateway call failed', e && e.name, String(e && e.message || '').slice(0, 200));
+    return { ok: false, http: 502, code: e && e.name === 'AbortError' ? 'busy' : 'upstream_error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+module.exports = { config: config, complete: complete, tokenFrom: tokenFrom, label: label, GATEWAY: GATEWAY };
