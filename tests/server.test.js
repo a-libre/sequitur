@@ -14,7 +14,7 @@ const netsafe = require('../server/net.js');
 const reader = require('../server/reader.js');
 
 const TEXT = 'All swans that anyone has recorded in Europe are white. Therefore every swan in the world is white, and we can stop looking.';
-const cfg = gateway.config({ SEQ_MODEL: 'anthropic/claude-haiku-5.5', SEQ_FREE: 'on' });
+const cfg = gateway.config({ SEQ_MODEL: 'anthropic/claude-haiku-5.5', SEQ_FREE: 'on' }, {});
 
 function fakeRes() {
   return {
@@ -85,23 +85,38 @@ test('requests that are not a Sequitur stage are refused', () => {
 test('length limits', () => {
   const long = 'word '.repeat(9000);   // 45,000 characters
   assert.deepEqual(ask.build({ stage: 'map', args: [long] }, cfg), { http: 413, code: 'too_long' });
-  const roomy = gateway.config({ SEQ_MODEL: 'm/x', SEQ_FREE: 'on', SEQ_MAX_CHARS: '60000' });
+  const roomy = gateway.config({ SEQ_MODEL: 'm/x', SEQ_FREE: 'on', SEQ_MAX_CHARS: '60000' }, {});
   assert.ok(ask.build({ stage: 'map', args: [long] }, roomy).prompt);
   const big = { blob: 'x'.repeat(160000) };
   assert.deepEqual(ask.build({ stage: 'formal', args: [TEXT, big] }, cfg), { http: 413, code: 'prompt_too_large' });
 });
 
 test('settings come from the environment', () => {
-  assert.equal(gateway.config({}).free, false);
-  assert.equal(gateway.config({ SEQ_FREE: 'on' }).free, false, 'free checks need a model');
-  assert.equal(gateway.config({ SEQ_FREE: 'yes', SEQ_MODEL: 'a/b' }).free, false, 'only "on" turns free checks on');
-  const c = gateway.config({ SEQ_FREE: 'on', SEQ_MODEL: ' openai/gpt-5.6-luna ', SEQ_ALLOW_MODELS: 'a/b, c/d ,', SEQ_MAX_CHARS: '5', SEQ_ARTIFACT_URL: 'https://evil.example/x' });
+  assert.equal(gateway.config({}, {}).free, false);
+  assert.equal(gateway.config({ SEQ_FREE: 'on' }, {}).free, false, 'free checks need a model');
+  assert.equal(gateway.config({ SEQ_FREE: 'yes', SEQ_MODEL: 'a/b' }, {}).free, false, 'only "on" turns free checks on');
+  const c = gateway.config({ SEQ_FREE: 'on', SEQ_MODEL: ' openai/gpt-5.6-luna ', SEQ_ALLOW_MODELS: 'a/b, c/d ,', SEQ_MAX_CHARS: '5', SEQ_ARTIFACT_URL: 'https://evil.example/x' }, {});
   assert.equal(c.free, true);
   assert.deepEqual(c.model, { id: 'openai/gpt-5.6-luna', label: 'GPT 5.6 Luna' });
   assert.deepEqual(c.allow, ['a/b', 'c/d']);
   assert.equal(c.maxChars, 40000, 'a silly limit falls back to the default');
   assert.equal(c.artifactUrl, '', 'only a claude.ai address is offered');
-  assert.equal(gateway.config({ SEQ_ARTIFACT_URL: 'https://claude.ai/artifact/abc' }).artifactUrl, 'https://claude.ai/artifact/abc');
+  assert.equal(gateway.config({ SEQ_ARTIFACT_URL: 'https://claude.ai/artifact/abc' }, {}).artifactUrl, 'https://claude.ai/artifact/abc');
+
+  // the file in the repository supplies the settings, and an environment variable overrides it
+  const file = { free: true, model: 'zai/glm-5.3-flash', maxChars: 30000, maxOutput: 9000, allowModels: ['a/b', 'c/d'], artifactUrl: 'https://claude.ai/artifact/xyz' };
+  const f = gateway.config({}, file);
+  assert.deepEqual(f, { free: true, model: { id: 'zai/glm-5.3-flash', label: 'GLM 5.3 Flash' }, allow: ['a/b', 'c/d'], maxChars: 30000, maxOutput: 9000, artifactUrl: 'https://claude.ai/artifact/xyz' });
+  assert.equal(gateway.config({ SEQ_FREE: 'off' }, file).free, false, 'the environment can switch free checks off');
+  assert.equal(gateway.config({ SEQ_MODEL: 'openai/gpt-5.6-luna' }, file).model.id, 'openai/gpt-5.6-luna');
+  assert.deepEqual(gateway.config({ VERCEL_ENV: 'preview' }, file).allow, ['a/b', 'c/d']);
+  assert.deepEqual(gateway.config({ VERCEL_ENV: 'production' }, file).allow, [], 'the live site never lets a request choose its model');
+  assert.deepEqual(gateway.config({ VERCEL_ENV: 'production', SEQ_ALLOW_MODELS: 'a/b' }, file).allow, []);
+  assert.equal(gateway.config({}, { free: 'true', model: 'a/b' }).free, false, 'only a real true in the file turns free checks on');
+  // the file that ships in the repository keeps free checks off until they are switched on deliberately
+  const shipped = require('../sequitur.config.json');
+  assert.equal(typeof shipped.free, 'boolean');
+  assert.deepEqual(shipped.allowModels, [], 'no request may choose a model on the main branch');
   assert.equal(gateway.label('vendor/some-new_model'), 'Some New Model');
 });
 
@@ -143,7 +158,7 @@ test('the gateway call maps answers and failures', async () => {
 });
 
 test('POST /api/ask end to end, with the gateway stubbed', async () => {
-  const env = { SEQ_MODEL: 'anthropic/claude-haiku-5.5', SEQ_FREE: 'on', SEQ_ALLOW_MODELS: undefined, SEQ_MAX_CHARS: undefined, SEQ_MAX_OUTPUT: undefined, VERCEL_OIDC_TOKEN: undefined };
+  const env = { SEQ_MODEL: 'anthropic/claude-haiku-5.5', SEQ_FREE: 'on', SEQ_ALLOW_MODELS: undefined, SEQ_MAX_CHARS: undefined, SEQ_MAX_OUTPUT: undefined, VERCEL_OIDC_TOKEN: undefined, VERCEL_ENV: undefined };
   await withEnv(env, async () => {
     let sent;
     await withFetch(async (url, init) => { sent = JSON.parse(init.body); return gatewayOk('{"nodes":[]}')(); }, async () => {

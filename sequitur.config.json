@@ -1,0 +1,8 @@
+{
+  "free": false,
+  "model": "anthropic/claude-haiku-5.5",
+  "maxChars": 40000,
+  "maxOutput": 16000,
+  "allowModels": [],
+  "artifactUrl": ""
+}

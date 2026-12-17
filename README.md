@@ -39,16 +39,16 @@ The page decides which mode it is in when it loads. If Claude's artifact runtime
 
 ## Settings
 
-The site is configured with environment variables in Vercel. No API key is stored: a deployed function authenticates to AI Gateway with the project's OIDC token.
+The settings live in `sequitur.config.json`, so changing one is a commit. An environment variable in Vercel overrides the file. No API key is stored: a deployed function authenticates to AI Gateway with the project's OIDC token.
 
-| Variable | Meaning |
-| --- | --- |
-| `SEQ_MODEL` | The AI Gateway model that reads free checks, for example `anthropic/claude-haiku-5.5`. |
-| `SEQ_FREE` | Set to `on` to offer free checks. Any other value turns them off. |
-| `SEQ_MAX_CHARS` | The longest text a free check reads. The default is 40000. |
-| `SEQ_MAX_OUTPUT` | The most tokens one answer may use. The default is 16000. |
-| `SEQ_ARTIFACT_URL` | The address of Sequitur inside Claude. The site offers it as an alternative when it is set. |
-| `SEQ_ALLOW_MODELS` | Extra models that a request may name. Set this on preview deployments only, for model tests. |
+| Key in the file | Environment variable | Meaning |
+| --- | --- | --- |
+| `free` | `SEQ_FREE` | `true` in the file, or `on` in the variable, offers free checks. |
+| `model` | `SEQ_MODEL` | The AI Gateway model that reads free checks, for example `anthropic/claude-haiku-5.5`. |
+| `maxChars` | `SEQ_MAX_CHARS` | The longest text a free check reads. |
+| `maxOutput` | `SEQ_MAX_OUTPUT` | The most tokens one answer may use. |
+| `artifactUrl` | `SEQ_ARTIFACT_URL` | The address of Sequitur inside Claude. The site offers it as an alternative when it is set. |
+| `allowModels` | `SEQ_ALLOW_MODELS` | Extra models that a request may name. This is honoured on preview deployments only, and is used for model tests. |
 
 ## Spending limits
 

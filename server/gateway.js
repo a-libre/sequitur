@@ -17,26 +17,38 @@ function label(id) {
   return name ? name.replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : 'a language model';
 }
 
-/* Settings come from environment variables, so the model can be changed without a code change.
- *   SEQ_MODEL         the gateway model that reads free checks, for example anthropic/claude-haiku-5.5
- *   SEQ_FREE          "on" to offer free checks
- *   SEQ_MAX_CHARS     the longest text a free check reads
- *   SEQ_MAX_OUTPUT    the most tokens one answer may use
- *   SEQ_ALLOW_MODELS  extra models a request may name, used only for testing on preview deployments
- *   SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative */
-function config(env) {
+/* Settings live in sequitur.config.json at the top of the repository, so a change is a commit.
+ * An environment variable of the same meaning, set in Vercel, overrides the file.
+ *   model        SEQ_MODEL         the gateway model that reads free checks, for example anthropic/claude-haiku-5.5
+ *   free         SEQ_FREE          true (or "on") to offer free checks
+ *   maxChars     SEQ_MAX_CHARS     the longest text a free check reads
+ *   maxOutput    SEQ_MAX_OUTPUT    the most tokens one answer may use
+ *   allowModels  SEQ_ALLOW_MODELS  extra models a request may name. Honoured on preview deployments only, for model tests
+ *   artifactUrl  SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative */
+var FILE = {};
+try { FILE = require('../sequitur.config.json'); } catch (e) { /* the file is optional */ }
+
+function config(env, file) {
   env = env || process.env;
-  var id = String(env.SEQ_MODEL || '').trim();
-  var allow = String(env.SEQ_ALLOW_MODELS || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
-  var maxChars = parseInt(env.SEQ_MAX_CHARS, 10);
-  var maxOutput = parseInt(env.SEQ_MAX_OUTPUT, 10);
+  file = file || FILE;
+  var id = String(env.SEQ_MODEL || file.model || '').trim();
+  var free = env.SEQ_FREE !== undefined && env.SEQ_FREE !== '' ? env.SEQ_FREE === 'on' : file.free === true;
+  var allow = env.SEQ_ALLOW_MODELS !== undefined && env.SEQ_ALLOW_MODELS !== ''
+    ? String(env.SEQ_ALLOW_MODELS).split(',')
+    : (Array.isArray(file.allowModels) ? file.allowModels : []);
+  allow = allow.map(function (x) { return String(x).trim(); }).filter(Boolean);
+  // the live site never lets a request choose its model
+  if (env.VERCEL_ENV === 'production') allow = [];
+  var maxChars = parseInt(env.SEQ_MAX_CHARS || file.maxChars, 10);
+  var maxOutput = parseInt(env.SEQ_MAX_OUTPUT || file.maxOutput, 10);
+  var artifactUrl = String(env.SEQ_ARTIFACT_URL || file.artifactUrl || '');
   return {
-    free: env.SEQ_FREE === 'on' && !!id,
+    free: free && !!id,
     model: { id: id, label: label(id) },
     allow: allow,
     maxChars: maxChars >= 1000 && maxChars <= 120000 ? maxChars : 40000,
     maxOutput: maxOutput >= 1000 && maxOutput <= 64000 ? maxOutput : 16000,
-    artifactUrl: /^https:\/\/claude\.ai\//.test(String(env.SEQ_ARTIFACT_URL || '')) ? env.SEQ_ARTIFACT_URL : ''
+    artifactUrl: /^https:\/\/claude\.ai\//.test(artifactUrl) ? artifactUrl : ''
   };
 }
 
