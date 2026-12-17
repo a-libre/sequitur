@@ -77,7 +77,8 @@
   // ------------------------------------------------------------------ who answers the model calls
   // Inside Claude, the page uses the viewer's own Claude account. On the hosted site it uses the
   // site's free allowance, or the visitor's own Anthropic key, which goes from this browser to Anthropic only.
-  var HOSTED = !(window.claude && typeof window.claude.use === 'function') && /^https?:$/.test(location.protocol);
+  // The build marks the hosted site. The single-file copy made for Claude never takes the hosted paths.
+  var HOSTED = document.documentElement.getAttribute('data-mode') === 'site';
   var RETRY = '\n\nYour previous reply could not be read as JSON. Reply again with the JSON object only, with no text before or after it.';
   var KEY_STORE = 'sequitur.key';
   var KEY_MODELS = {
