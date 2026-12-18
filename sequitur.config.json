@@ -120,5 +120,6 @@
     "minimax/minimax-m4",
     "amazon/nova-pro"
   ],
-  "artifactUrl": ""
+  "artifactUrl": "",
+  "rateMax": 5000
 }
