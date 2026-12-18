@@ -141,13 +141,14 @@ test('the gateway call maps answers and failures', async () => {
   const quiet = console.error; console.error = () => {};
   try {
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(402, 'quota_for_entity_exceeded', 'Project budget exceeded. Current spend: $20.00, limit: $20.00.') }, base));
-    assert.deepEqual(out, { ok: false, http: 402, code: 'budget_exhausted' });
+    assert.deepEqual([out.ok, out.http, out.code], [false, 402, 'budget_exhausted']);
+    assert.ok(out.detail.startsWith('402 quota_for_entity_exceeded'));
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(402, 'insufficient_funds', 'Add credits to continue.') }, base));
-    assert.deepEqual(out, { ok: false, http: 402, code: 'free_off' });
+    assert.deepEqual([out.http, out.code], [402, 'free_off']);
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(429, 'rate_limit_exceeded', 'slow down') }, base));
     assert.equal(out.code, 'busy');
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(401, 'authentication_error', 'no') }, base));
-    assert.deepEqual(out, { ok: false, http: 503, code: 'free_off' });
+    assert.deepEqual([out.http, out.code], [503, 'free_off']);
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(400, 'invalid_request_error', 'This model has a maximum context length of 10 tokens') }, base));
     assert.equal(out.code, 'prompt_too_large');
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(500, 'server_error', 'oops') }, base));
@@ -225,7 +226,14 @@ test('POST /api/ask end to end, with the gateway stubbed', async () => {
       await withFetch(gatewayErr(402, 'quota_for_entity_exceeded', 'Project budget exceeded.'), async () => {
         const r = fakeRes();
         await ask(fakeReq({ body: { stage: 'map', args: [TEXT] } }), r);
-        assert.deepEqual([r.statusCode, r.body], [402, { code: 'budget_exhausted' }]);
+        assert.equal(r.statusCode, 402);
+        assert.equal(r.body.code, 'budget_exhausted');
+        assert.ok(r.body.detail, 'a test deployment reports the reason');
+        await withEnv({ VERCEL_ENV: 'production' }, async () => {
+          const live = fakeRes();
+          await ask(fakeReq({ body: { stage: 'map', args: [TEXT] } }), live);
+          assert.deepEqual([live.statusCode, live.body], [402, { code: 'budget_exhausted' }], 'the live site gives the code only');
+        });
       });
     });
   } finally { console.error = quiet; }

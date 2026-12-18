@@ -76,11 +76,12 @@ async function complete(opts) {
       var type = String(err.type || ''), msg = String(err.message || '');
       // the reason is logged without any of the visitor's text
       console.error('gateway error', r.status, type, msg.slice(0, 300));
-      if (r.status === 402) return { ok: false, http: 402, code: type === 'quota_for_entity_exceeded' || /budget/i.test(msg) ? 'budget_exhausted' : 'free_off' };
-      if (r.status === 429) return { ok: false, http: 429, code: 'busy' };
-      if (r.status === 401 || r.status === 403) return { ok: false, http: 503, code: 'free_off' };
-      if (r.status === 413 || /context length|too long|maximum context|too many tokens/i.test(msg)) return { ok: false, http: 413, code: 'prompt_too_large' };
-      return { ok: false, http: 502, code: 'upstream_error' };
+      var detail = r.status + ' ' + type + ': ' + msg.slice(0, 160);
+      if (r.status === 402) return { ok: false, http: 402, code: type === 'quota_for_entity_exceeded' || /budget/i.test(msg) ? 'budget_exhausted' : 'free_off', detail: detail };
+      if (r.status === 429) return { ok: false, http: 429, code: 'busy', detail: detail };
+      if (r.status === 401 || r.status === 403) return { ok: false, http: 503, code: 'free_off', detail: detail };
+      if (r.status === 413 || /context length|too long|maximum context|too many tokens/i.test(msg)) return { ok: false, http: 413, code: 'prompt_too_large', detail: detail };
+      return { ok: false, http: 502, code: 'upstream_error', detail: detail };
     }
     var choice = j && Array.isArray(j.choices) ? j.choices[0] : null;
     var content = choice && choice.message ? choice.message.content : '';
