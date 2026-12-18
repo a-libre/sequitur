@@ -51,13 +51,35 @@ The settings live in `sequitur.config.json`, so changing one is a commit. An env
 | `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six. The default is 60. |
 | `allowModels` | `SEQ_ALLOW_MODELS` | Extra models that a request may name. This is honoured on preview deployments only, and is used for model tests. |
 
+## Choosing the model
+
+Free checks are read by `openai/gpt-oss-120b`, an open-weights model. It was chosen on 17 December 2026 by running the real pipeline on five texts:
+
+| Model | Result |
+| --- | --- |
+| `openai/gpt-oss-120b` | Clean formulas, found the planted errors, about 1 cent and 45 seconds per check. Chosen. |
+| `openai/gpt-5-mini` | The same quality on the worked examples, at about four times the cost and more than twice the time. |
+| `openai/gpt-4.1-mini` | Wrote premises that restate the conclusion, which makes a weak argument look valid. Rejected. |
+| `google/gemini-2.5-flash-lite` | Fast and cheap, but its formulas often failed to parse and it missed the planted errors. Rejected. |
+| `google/gemini-2.5-flash` | Five to ten cents per check, and answers cut short. Rejected. |
+| `alibaba/qwen4-35b-a3b` | Several minutes per check, and answers cut short. Rejected. |
+
+To compare models again:
+
+1. On a branch, set `free` to `true` and list the candidates in `allowModels`. Push the branch, so that Vercel builds a preview of it.
+2. `python3 scripts/model_screen.py --site <preview address> --share <share link> --models-from-branch <branch>` tries every listed model on the formal-logic step. It shows which models the account can use and which write formulas the prover accepts. It costs money for every model that answers, so keep the list short.
+3. `python3 scripts/model_test.py all --site <preview address> --share <share link> --models a/b,c/d` runs the whole pipeline for a shortlist, and `python3 scripts/model_test.py score` prints the comparison.
+4. Put the winner in `model` on the main branch.
+
+An AI Gateway account without purchased credits can use only some models, and each of those only a few times a minute. The server waits and asks again when a model is rate limited. Buying credits removes both restrictions.
+
 ## Spending limits
 
 Three things limit what free checks can cost.
 
-1. An AI Gateway budget on the Vercel project is the hard monthly limit. When it is reached, the gateway refuses further calls, and the page offers visitors their own key instead.
-2. A firewall rule limits how many calls one address can make.
-3. `api/ask.js` only runs Sequitur's own stages, caps the length of the text, and keeps a small in-memory limit per address.
+1. An AI Gateway budget on the Vercel project is the hard monthly limit. When it is reached, the gateway refuses further calls, and the page offers visitors their own key instead. An account without purchased credits is limited by its free monthly credit instead.
+2. `api/ask.js` only runs Sequitur's own stages, caps the length of the text, and limits how many calls one address can make in ten minutes (`rateMax`). That limit is held in memory, so it only blunts bursts.
+3. A rate-limit rule in the Vercel Firewall for `/api/ask` and `/api/read` is worth adding. It is not set up yet.
 
 ## A visitor's own key
 

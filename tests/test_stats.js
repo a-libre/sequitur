@@ -61,6 +61,30 @@ expect('df ok', { type: 'df', df: '58', n: '30', n2: '30', design: 'independent'
 expect('df too many', { type: 'df', df: '75', n: '30', n2: '30', design: 'independent' }, 'bad');
 expect('df fewer', { type: 'df', df: '51', n: '30', n2: '30', design: 'independent' }, 'warn');
 expect('garbage', { type: 'nope' }, 'skip');
+// Grading of mismatches, taken from a published paper whose p-values were adjusted for multiple comparisons.
+// A value above the recomputed one is a reason to check for a correction. It is not reported as an error.
+const T = (df, v, rel, p) => ({ type: 'test', kind: 't', df1: String(df), value: String(v), p: { rel, value: String(p) } });
+expect('reported larger, adjusted', T(69, '2.51', '=', '.039'), 'warn');
+expect('reported larger, much', T(73, '1.26', '=', '.277'), 'warn');
+expect('reported larger, would be significant', T(63, '2.46', '=', '.06'), 'warn');
+expect('p > .05 but statistic is significant', T(40, '2.5', '>', '.05'), 'warn');
+expect('close, rounding', T(74, '1.80', '=', '.073'), 'ok');
+expect('close, rounding 2', T(76, '2.33', '=', '.021'), 'ok');
+expect('close, rounding 3', T(69, '2.00', '=', '.048'), 'ok');
+expect('smaller and flips', T(78, '1.77', '=', '.03'), 'bad');
+expect('smaller, large, no flip', T(30, '2.10', '=', '.001'), 'bad');
+expect('p < .01 not met', T(40, '2.2', '<', '.01'), 'bad');
+expect('ci and p narrowly apart', { type: 'ci', estimate: '3.08', lower: '1.03', upper: '9.15', level: 95, ratio: true, p: { rel: '=', value: '.054' } }, 'warn');
+expect('ci and p far apart', { type: 'ci', estimate: '1.50', lower: '1.20', upper: '1.88', level: 95, ratio: true, p: { rel: '=', value: '.40' } }, 'bad');
+{
+  const flip = (c) => !!S.check(c).flipsSignificance;
+  const want = [[T(78, '1.77', '=', '.03'), true], [T(63, '2.46', '=', '.06'), false], [T(69, '2.51', '=', '.039'), false], [T(30, '2.10', '=', '.001'), false]];
+  want.forEach(([c, f], i) => { if (flip(c) === f) pass++; else bad.push('flip case ' + i); });
+  const d = S.check(T(63, '2.46', '=', '.06')).detail;
+  if (/correction for multiple comparisons/.test(d) && /would be significant/.test(d)) pass++; else bad.push('adjusted wording');
+  const c = S.check({ type: 'ci', estimate: '3.08', lower: '1.03', upper: '9.15', level: 95, ratio: true, p: { rel: '=', value: '.054' } }).detail;
+  if (/other side of \.05\./.test(c)) pass++; else bad.push('ci wording: ' + c);
+}
 console.log('check() cases passed', pass, 'failed', bad.length);
 bad.forEach(b => console.log('  FAIL ' + b));
 console.log(S.check({ type: 'test', kind: 't', df1: '38', value: '1.72', p: { rel: '=', value: '.03' }, tails: 2 }).detail);

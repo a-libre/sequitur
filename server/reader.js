@@ -1,8 +1,15 @@
 'use strict';
 /* Turning a fetched page into the plain text of its main content. */
 
-var linkedom = require('linkedom');
 var Readability = require('@mozilla/readability').Readability;
+
+// linkedom is loaded as an ES module: its CommonJS build requires a package that ships only as an ES module,
+// which the hosting runtime refuses to load with require().
+var linkedomP = null;
+function loadLinkedom() {
+  if (!linkedomP) linkedomP = import('linkedom');
+  return linkedomP;
+}
 
 var MAX_TEXT = 120000;
 
@@ -25,7 +32,8 @@ function tidy(text) {
 }
 
 // keep paragraph breaks when the markup is dropped
-function htmlToText(html) {
+async function htmlToText(html) {
+  var linkedom = await loadLinkedom();
   var marked = String(html).replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|section|article|li|ul|ol|h[1-6]|blockquote|pre|tr|table|figure|figcaption|dd|dt)>/gi, '</$1>\n\n');
   var doc = linkedom.parseHTML('<!DOCTYPE html><html><body>' + marked + '</body></html>').document;
@@ -34,7 +42,8 @@ function htmlToText(html) {
 }
 
 /* Returns { title, text } for an HTML page. */
-function extract(html, url) {
+async function extract(html, url) {
+  var linkedom = await loadLinkedom();
   var doc = linkedom.parseHTML(String(html)).document;
   var title = '';
   try { title = String(doc.title || '').trim(); } catch (e) { /* a page without a title */ }
@@ -42,7 +51,7 @@ function extract(html, url) {
   try {
     var art = new Readability(doc, { charThreshold: 200 }).parse();
     if (art && art.content) {
-      best = htmlToText(art.content);
+      best = await htmlToText(art.content);
       if (art.title) title = String(art.title).trim();
     }
   } catch (e) { /* fall back to the whole page */ }
@@ -51,7 +60,7 @@ function extract(html, url) {
     var whole = linkedom.parseHTML(String(html)).document;
     whole.querySelectorAll('script,style,noscript,template,svg,iframe,nav,header,footer,aside,form,button').forEach(function (n) { n.remove(); });
     var root = whole.querySelector('main,article,[role=main]') || whole.body || whole.documentElement;
-    var alt = root ? htmlToText(root.innerHTML) : '';
+    var alt = root ? await htmlToText(root.innerHTML) : '';
     if (alt.length > best.length) best = alt;
   }
   return { title: title.slice(0, 300), text: best };
@@ -63,10 +72,10 @@ function isPdf(type, bytes, url) {
 }
 
 /* Turns a fetched page into the answer for the browser: { kind: 'text', title, text } or { kind: 'pdf', data }. */
-function toAnswer(page) {
+async function toAnswer(page) {
   if (isPdf(page.type, page.bytes, page.url)) return { kind: 'pdf', data: page.bytes.toString('base64') };
   if (/text\/html|application\/xhtml/.test(page.type) || (!page.type && /^\s*<(!doctype|html)/i.test(page.bytes.subarray(0, 200).toString('latin1')))) {
-    var out = extract(decode(page.bytes, page.type), page.url);
+    var out = await extract(decode(page.bytes, page.type), page.url);
     return { kind: 'text', title: out.title, text: out.text };
   }
   if (/^text\/(plain|markdown)/.test(page.type)) return { kind: 'text', title: '', text: tidy(decode(page.bytes, page.type)) };

@@ -120,6 +120,7 @@ test('settings come from the environment', () => {
   assert.equal(typeof shipped.free, 'boolean');
   assert.deepEqual(shipped.allowModels, [], 'no request may choose a model on the main branch');
   assert.equal(gateway.label('vendor/some-new_model'), 'Some New Model');
+  assert.equal(gateway.label('openai/gpt-oss-120b'), 'GPT OSS 120B');
 });
 
 test('the gateway call maps answers and failures', async () => {
@@ -332,13 +333,13 @@ test('fetching a page: redirects are checked, sizes are capped, failures are nam
   await assert.rejects(netsafe.fetchPage('http://127.0.0.1/', { fetch: stub }), { code: 'bad_url' });
 });
 
-test('the main text of a page is extracted with its paragraphs', () => {
+test('the main text of a page is extracted with its paragraphs', async () => {
   const para = (n) => '<p>Paragraph ' + n + ' makes a claim about the world and then gives a reason for that claim, so that a reader can follow it. ' + 'It goes on for a while. '.repeat(6) + '</p>';
   const html = '<!doctype html><html><head><title>Why the sky is blue | Example Blog</title><style>p{color:red}</style></head><body>' +
     '<nav><a href="/">Home</a><a href="/about">About</a></nav><header><h1>Why the sky is blue</h1></header>' +
     '<article><h1>Why the sky is blue</h1>' + para(1) + '<script>alert("x")</script>' + para(2) + '<ul><li>First point in a list.</li><li>Second point in a list.</li></ul>' + para(3) + '<blockquote>A quoted line.</blockquote></article>' +
     '<aside>Subscribe to the newsletter</aside><footer>Copyright Example Blog</footer></body></html>';
-  const out = reader.extract(html, 'https://example.org/sky');
+  const out = await reader.extract(html, 'https://example.org/sky');
   assert.ok(out.text.includes('Paragraph 1 makes a claim'));
   assert.ok(out.text.includes('Paragraph 3 makes a claim'));
   assert.ok(out.text.includes('First point in a list.\n\nSecond point in a list.'), 'list items stay apart');
@@ -349,17 +350,27 @@ test('the main text of a page is extracted with its paragraphs', () => {
 
   // a page with no clear article still gives its visible text
   const plain = '<html><body><div>' + 'Short line of text here. '.repeat(30) + '</div><script>var a = 1;</script></body></html>';
-  const alt = reader.extract(plain, 'https://example.org/x');
+  const alt = await reader.extract(plain, 'https://example.org/x');
   assert.ok(alt.text.length > 400 && !alt.text.includes('var a'));
 });
 
-test('answers for the browser: text, a PDF, or a clear refusal', () => {
+test('answers for the browser: text, a PDF, or a clear refusal', async () => {
   const pdf = Buffer.from('%PDF-1.7 fake body');
-  assert.deepEqual(reader.toAnswer({ url: 'https://example.org/p', type: 'application/octet-stream', bytes: pdf }), { kind: 'pdf', data: pdf.toString('base64') });
-  assert.equal(reader.toAnswer({ url: 'https://example.org/p.pdf', type: 'application/pdf', bytes: pdf }).kind, 'pdf');
-  const txt = reader.toAnswer({ url: 'https://example.org/a.txt', type: 'text/plain; charset=utf-8', bytes: Buffer.from('One.\r\n\r\n\r\n\r\nTwo   words.') });
+  assert.deepEqual(await reader.toAnswer({ url: 'https://example.org/p', type: 'application/octet-stream', bytes: pdf }), { kind: 'pdf', data: pdf.toString('base64') });
+  assert.equal((await reader.toAnswer({ url: 'https://example.org/p.pdf', type: 'application/pdf', bytes: pdf })).kind, 'pdf');
+  const txt = await reader.toAnswer({ url: 'https://example.org/a.txt', type: 'text/plain; charset=utf-8', bytes: Buffer.from('One.\r\n\r\n\r\n\r\nTwo   words.') });
   assert.deepEqual(txt, { kind: 'text', title: '', text: 'One.\n\nTwo words.' });
-  const latin = reader.toAnswer({ url: 'https://example.org/l', type: 'text/plain; charset=iso-8859-1', bytes: Buffer.from([0x63, 0x61, 0x66, 0xe9]) });
+  const latin = await reader.toAnswer({ url: 'https://example.org/l', type: 'text/plain; charset=iso-8859-1', bytes: Buffer.from([0x63, 0x61, 0x66, 0xe9]) });
   assert.equal(latin.text, 'caf\u00e9');
-  assert.throws(() => reader.toAnswer({ url: 'https://example.org/i.png', type: 'image/png', bytes: Buffer.from([0x89, 0x50]) }), { code: 'unsupported' });
+  await assert.rejects(reader.toAnswer({ url: 'https://example.org/i.png', type: 'image/png', bytes: Buffer.from([0x89, 0x50]) }), { code: 'unsupported' });
+});
+
+test('every route loads on a runtime that refuses to require() an ES module', () => {
+  // The hosting runtime is stricter than a local Node. This runs the routes the way it does.
+  const { execFileSync } = require('node:child_process');
+  const script = "require('./api/ask.js'); require('./api/status.js'); require('./api/read.js');" +
+    "require('./server/reader.js').extract('<html><body><article><p>' + 'A sentence of the article. '.repeat(40) + '</p></article></body></html>', 'https://example.org/a')" +
+    ".then((o) => { if (o.text.length < 500) process.exit(2); console.log('ok'); }, (e) => { console.error(e); process.exit(1); });";
+  const out = execFileSync(process.execPath, ['--no-experimental-require-module', '-e', script], { cwd: require('node:path').join(__dirname, '..'), encoding: 'utf8' });
+  assert.equal(out.trim(), 'ok');
 });

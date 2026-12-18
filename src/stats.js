@@ -158,11 +158,26 @@ var SequiturStats = (function () {
         (c.tails === 1 ? '' : ' The paper should say that the test was one-tailed, and why.');
       if (c.tails !== 1 && reportedSig === true && !computedSig) out.flipsSignificance = true;
     } else {
-      out.status = 'bad';
+      // The two values disagree by more than rounding explains. How serious that is depends on the direction and the size.
       var flips = reportedSig !== null && reportedSig !== computedSig;
-      out.flipsSignificance = flips;
-      out.detail = 'The reported ' + out.reportedText + ' does not match ' + statText + '. That statistic gives a two-tailed p of ' + fmtP(pc) + '.' +
-        (flips ? ' The correct value falls on the other side of the .05 threshold, so the claim of ' + (reportedSig ? 'significance' : 'non-significance') + ' does not hold as reported.' : ' The conclusion about significance at .05 is unchanged.');
+      var gives = 'the two-tailed p of ' + fmtP(pc) + ' that ' + statText + ' gives';
+      var close = rel === '=' && Math.abs(p.v - pc) <= Math.max(0.005, 0.1 * Math.max(p.v, pc));
+      var reportedLarger = rel === '>' || (rel === '=' && p.v > pMax);
+      if (close && !flips) {
+        // published values differ this much all the time, for reasons that are not errors
+        out.status = 'ok';
+        out.detail = 'The reported ' + out.reportedText + ' is close to ' + gives + '. A difference this small is what rounding and the details of an analysis produce.';
+      } else if (reportedLarger) {
+        // a reported value above the recomputed one is the signature of a correction, not of a mistake in the author's favour
+        out.status = 'warn';
+        out.detail = 'The reported ' + out.reportedText + ' is larger than ' + gives + '. A correction for multiple comparisons produces a larger value, so check whether the paper applied one.' +
+          (flips ? ' Without such a correction, the result would be significant at .05.' : '');
+      } else {
+        out.status = 'bad';
+        out.flipsSignificance = flips;
+        out.detail = 'The reported ' + out.reportedText + ' does not match ' + statText + '. That statistic gives a two-tailed p of ' + fmtP(pc) + '.' +
+          (flips ? ' The correct value falls on the other side of the .05 threshold, so the claim of ' + (reportedSig ? 'significance' : 'non-significance') + ' does not hold as reported.' : ' The conclusion about significance at .05 is unchanged.');
+      }
     }
     return out;
   }
@@ -205,6 +220,13 @@ var SequiturStats = (function () {
     out.reportedText = 'p ' + rel + ' ' + p.text;
     var alpha = 1 - level / 100;
     var reportedSig = rel === '<' ? p.v <= alpha : rel === '>' ? (p.v >= alpha ? false : null) : p.v < alpha;
+    if (reportedSig !== null && reportedSig !== excludes && rel === '=' && Math.abs(pc - p.v) <= 0.02) {
+      // both figures sit right at the threshold: an interval and a p-value from different methods can disagree this narrowly
+      out.status = 'warn';
+      out.detail = 'The interval ' + ciText + ' ' + (excludes ? 'excludes' : 'includes') + ' the no-effect value of ' + nul + ', which corresponds to p \u2248 ' + fmtP(pc) + ', while the reported ' + out.reportedText +
+        ' falls just on the other side of ' + String(Math.round(alpha * 1000) / 1000).replace(/^0/, '') + '. An interval and a p-value that come from different methods can disagree this narrowly.';
+      return out;
+    }
     if (reportedSig !== null && reportedSig !== excludes) {
       out.status = 'bad'; out.flipsSignificance = true;
       out.detail = 'The interval ' + ciText + ' ' + (excludes ? 'excludes' : 'includes') + ' the no-effect value of ' + nul + ', but the reported ' + out.reportedText + ' says the result is ' + (reportedSig ? 'significant' : 'not significant') + '. These two statements contradict each other.';

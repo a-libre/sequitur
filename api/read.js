@@ -17,7 +17,7 @@ module.exports = async function handler(req, res) {
   if (!allow(guard.clientIp(req))) { res.setHeader('retry-after', '600'); return guard.send(res, 429, { code: 'rate_limited' }); }
   try {
     var page = await netsafe.fetchPage(b.url.trim(), { ownHost: req.headers['x-forwarded-host'] || req.headers.host });
-    return guard.send(res, 200, reader.toAnswer(page));
+    return guard.send(res, 200, await reader.toAnswer(page));
   } catch (e) {
     var code = e && typeof e.code === 'string' && CODES[e.code] ? e.code : 'blocked';
     if (!(e && CODES[e.code])) console.error('read failed', String(e && e.message || e).slice(0, 200));

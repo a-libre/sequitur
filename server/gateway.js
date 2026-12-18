@@ -8,6 +8,10 @@ var LABELS = {
   'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5',
   'anthropic/claude-sonnet-5.5': 'Claude Sonnet 5.5',
   'openai/gpt-5.6-luna': 'GPT 5.6 Luna',
+  'openai/gpt-oss-120b': 'GPT OSS 120B',
+  'openai/gpt-5-mini': 'GPT 5 Mini',
+  'openai/gpt-4.1-mini': 'GPT 4.1 Mini',
+  'google/gemini-2.5-flash-lite': 'Gemini 2.5 Flash Lite',
   'deepseek/deepseek-v4.1-flash': 'DeepSeek V4.1 Flash',
   'zai/glm-5.3-flash': 'GLM 5.3 Flash'
 };
