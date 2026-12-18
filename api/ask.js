@@ -68,7 +68,8 @@ async function handler(req, res) {
   if (!token) { console.error('no gateway credential is available to this function'); return guard.send(res, 503, { code: 'free_off' }); }
 
   var out = await gateway.complete({ model: model, prompt: built.prompt, token: token, maxOutput: cfg.maxOutput });
-  if (!out.ok) return guard.send(res, out.http, { code: out.code });
+  // a test deployment also reports the gateway's own reason, which helps when a model is being tried out
+  if (!out.ok) return guard.send(res, out.http, process.env.VERCEL_ENV === 'production' || !out.detail ? { code: out.code } : { code: out.code, detail: out.detail });
   return guard.send(res, 200, { text: out.text, truncated: out.truncated, model: gateway.label(model), usage: out.usage });
 }
 
