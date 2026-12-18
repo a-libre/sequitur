@@ -120,6 +120,7 @@ test('settings come from the environment', () => {
   assert.equal(typeof shipped.free, 'boolean');
   assert.deepEqual(shipped.allowModels, [], 'no request may choose a model on the main branch');
   assert.equal(gateway.label('vendor/some-new_model'), 'Some New Model');
+  assert.equal(gateway.label('openai/gpt-oss-120b'), 'GPT OSS 120B');
 });
 
 test('the gateway call maps answers and failures', async () => {
