@@ -29,6 +29,11 @@ PRICES = {
     'deepseek/deepseek-v4.1-flash': (0.30, 1.20),
     'zai/glm-5.3-flash': (0.15, 0.50),
 }
+# prices for other models can be kept beside the results, as { "creator/model": [input, output] }
+_extra = os.path.join(ROOT, 'bake', 'cheap_prices.json')
+if os.path.exists(_extra):
+    for _m, _p in json.load(open(_extra)).items():
+        PRICES.setdefault(_m, tuple(_p))
 ALL = ['map', 'formal', 'check', 'repair', 'numbers', 'appraise']
 
 
@@ -118,10 +123,10 @@ def run_one(site, share, model, text_path, out_path, label):
             done = all(s['state'] in ('done', 'skip') for s in st['stages'])
             last = calls[-1] if calls else {}
             transient = any(c.get('code') in ('busy', 'upstream_error', 'empty_completion') for c in calls[-3:])
-            if done or resumes >= 2 or not transient or not page.query_selector('#progress [data-act=resume]'):
+            if done or resumes >= 3 or not transient or not page.query_selector('#progress [data-act=resume]'):
                 break
             resumes += 1
-            time.sleep(8)
+            time.sleep(20)
             page.click('#progress [data-act=resume]')
         st['seconds'] = round(time.time() - t0, 1)
         b.close()
@@ -152,8 +157,16 @@ def cmd_all(a):
                 continue
             jobs.append([sys.executable, os.path.abspath(__file__), 'one', '--site', a.site, '--share', a.share or '', '--model', m, '--text', t, '--out-file', out, '--label', labels[m]])
     print(len(jobs), 'runs to do', flush=True)
+    # one text at a time for each model, because a gateway account may limit how fast one model can be called
+    by_model = {}
+    for j in jobs:
+        by_model.setdefault(j[j.index('--model') + 1], []).append(j)
+
+    def chain(js):
+        for j in js:
+            subprocess.run(j, timeout=45 * 60)
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.parallel) as ex:
-        list(ex.map(lambda j: subprocess.run(j, timeout=45 * 60), jobs))
+        list(ex.map(chain, by_model.values()))
 
 
 def cmd_score(a):

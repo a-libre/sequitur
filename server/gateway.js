@@ -60,18 +60,42 @@ function tokenFrom(req, env) {
   return String((req && req.headers && req.headers['x-vercel-oidc-token']) || env.VERCEL_OIDC_TOKEN || '');
 }
 
-/* Returns { ok: true, text, truncated, usage } or { ok: false, code, http }. Never throws. */
+// How long to wait before asking again after the gateway says a model is rate limited.
+var BACKOFF_MS = [3000, 8000, 15000, 25000];
+function waitFor(r, attempt, waits) {
+  var header = r.headers && r.headers.get ? r.headers.get('retry-after') : null;
+  var seconds = Number(header);
+  if (header && isFinite(seconds) && seconds >= 0) return Math.min(30000, seconds * 1000);
+  return waits[attempt];
+}
+function sleep(ms, signal) {
+  return new Promise(function (resolve) {
+    var t = setTimeout(resolve, ms);
+    if (signal) signal.addEventListener('abort', function () { clearTimeout(t); resolve(); }, { once: true });
+  });
+}
+
+/* Returns { ok: true, text, truncated, usage } or { ok: false, code, http }. Never throws.
+ * A rate-limited call is not a failed call: the same request is sent again after a pause, a few times. */
 async function complete(opts) {
   var fetchImpl = opts.fetch || fetch;
+  var waits = opts.backoffMs || BACKOFF_MS;
   var ctl = new AbortController();
   var timer = setTimeout(function () { ctl.abort(); }, opts.timeoutMs || 280000);
   try {
-    var r = await fetchImpl(GATEWAY, {
-      method: 'POST',
-      headers: { authorization: 'Bearer ' + opts.token, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: opts.model, messages: [{ role: 'user', content: opts.prompt }], max_tokens: opts.maxOutput }),
-      signal: ctl.signal
-    });
+    var r, attempt = 0;
+    for (;;) {
+      r = await fetchImpl(GATEWAY, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + opts.token, 'content-type': 'application/json' },
+        body: JSON.stringify({ model: opts.model, messages: [{ role: 'user', content: opts.prompt }], max_tokens: opts.maxOutput }),
+        signal: ctl.signal
+      });
+      if (r.status !== 429 || attempt >= waits.length) break;
+      try { if (r.body) await r.body.cancel(); } catch (e) { /* nothing to release */ }
+      await sleep(waitFor(r, attempt, waits), ctl.signal);
+      attempt++;
+    }
     var raw = await r.text(), j = null;
     try { j = JSON.parse(raw); } catch (e) { /* not JSON */ }
     if (!r.ok) {
