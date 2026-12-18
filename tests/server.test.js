@@ -147,8 +147,18 @@ test('the gateway call maps answers and failures', async () => {
     assert.ok(out.detail.startsWith('402 quota_for_entity_exceeded'));
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(402, 'insufficient_funds', 'Add credits to continue.') }, base));
     assert.deepEqual([out.http, out.code], [402, 'free_off']);
-    out = await gateway.complete(Object.assign({ fetch: gatewayErr(429, 'rate_limit_exceeded', 'slow down') }, base));
+    // a rate-limited call is sent again after a pause, and only a model that stays busy is reported as busy
+    let tries = 0;
+    out = await gateway.complete(Object.assign({ backoffMs: [1, 1], fetch: async () => { tries++; return gatewayErr(429, 'rate_limit_exceeded', 'Rate limit exceeded')(); } }, base));
     assert.equal(out.code, 'busy');
+    assert.equal(tries, 3, 'one call and two more tries');
+    tries = 0;
+    out = await gateway.complete(Object.assign({ backoffMs: [1, 1, 1], fetch: async () => (++tries < 3 ? gatewayErr(429, 'rate_limit_exceeded', 'Rate limit exceeded')() : gatewayOk('{"late":true}')()) }, base));
+    assert.deepEqual([out.ok, out.text, tries], [true, '{"late":true}', 3]);
+    const t0 = Date.now();
+    tries = 0;
+    out = await gateway.complete(Object.assign({ backoffMs: [5000], fetch: async () => (++tries < 2 ? new Response('{"error":{"type":"rate_limit_exceeded"}}', { status: 429, headers: { 'retry-after': '0' } }) : gatewayOk('{}')()) }, base));
+    assert.ok(out.ok && Date.now() - t0 < 1500, 'a retry-after header is honoured');
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(401, 'authentication_error', 'no') }, base));
     assert.deepEqual([out.http, out.code], [503, 'free_off']);
     out = await gateway.complete(Object.assign({ fetch: gatewayErr(400, 'invalid_request_error', 'This model has a maximum context length of 10 tokens') }, base));
