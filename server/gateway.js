@@ -24,7 +24,8 @@ function label(id) {
  *   maxChars     SEQ_MAX_CHARS     the longest text a free check reads
  *   maxOutput    SEQ_MAX_OUTPUT    the most tokens one answer may use
  *   allowModels  SEQ_ALLOW_MODELS  extra models a request may name. Honoured on preview deployments only, for model tests
- *   artifactUrl  SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative */
+ *   artifactUrl  SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative
+ *   rateMax      SEQ_RATE_MAX      the most model calls one address may make in ten minutes (one check makes about six) */
 var FILE = {};
 try { FILE = require('../sequitur.config.json'); } catch (e) { /* the file is optional */ }
 
@@ -42,12 +43,14 @@ function config(env, file) {
   var maxChars = parseInt(env.SEQ_MAX_CHARS || file.maxChars, 10);
   var maxOutput = parseInt(env.SEQ_MAX_OUTPUT || file.maxOutput, 10);
   var artifactUrl = String(env.SEQ_ARTIFACT_URL || file.artifactUrl || '');
+  var rateMax = parseInt(env.SEQ_RATE_MAX || file.rateMax, 10);
   return {
     free: free && !!id,
     model: { id: id, label: label(id) },
     allow: allow,
     maxChars: maxChars >= 1000 && maxChars <= 120000 ? maxChars : 40000,
     maxOutput: maxOutput >= 1000 && maxOutput <= 64000 ? maxOutput : 16000,
+    rateMax: rateMax >= 1 && rateMax <= 5000 ? rateMax : 60,
     artifactUrl: /^https:\/\/claude\.ai\//.test(artifactUrl) ? artifactUrl : ''
   };
 }

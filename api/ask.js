@@ -20,7 +20,7 @@ var STAGES = {
   appraise: ['text', 'data']
 };
 
-var allow = guard.limiter(60, 10 * 60 * 1000);
+var allow = guard.limiter(gateway.config().rateMax, 10 * 60 * 1000);
 
 /* Returns { prompt } or { code, http }. */
 function build(b, cfg) {

@@ -48,6 +48,7 @@ The settings live in `sequitur.config.json`, so changing one is a commit. An env
 | `maxChars` | `SEQ_MAX_CHARS` | The longest text a free check reads. |
 | `maxOutput` | `SEQ_MAX_OUTPUT` | The most tokens one answer may use. |
 | `artifactUrl` | `SEQ_ARTIFACT_URL` | The address of Sequitur inside Claude. The site offers it as an alternative when it is set. |
+| `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six. The default is 60. |
 | `allowModels` | `SEQ_ALLOW_MODELS` | Extra models that a request may name. This is honoured on preview deployments only, and is used for model tests. |
 
 ## Spending limits
