@@ -6,6 +6,28 @@
   var Logic = window.SequiturLogic, Stats = window.SequiturStats, P = window.SEQ_PROMPTS, EXAMPLES = window.SEQ_EXAMPLES;
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
+  // the depth of a check is a pair of pressed-state buttons
+  function depth() { var b = $('#depth-wrap [aria-pressed="true"]'); return b && b.getAttribute('data-depth') === 'quick' ? 'quick' : 'thorough'; }
+  function setDepth(v) {
+    [].forEach.call(document.querySelectorAll('#depth-wrap [data-depth]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-depth') === v ? 'true' : 'false'); });
+  }
+  // "How it works" is a drawer on the right, so the reader keeps their place on the page
+  function initDrawer() {
+    var dlg = $('#how'), opener = $('#how-open'), timer = null;
+    if (!dlg || !opener || !dlg.showModal) return;
+    var open = function () { if (dlg.open) return; dlg.classList.remove('closing'); dlg.showModal(); opener.setAttribute('aria-expanded', 'true'); };
+    var close = function () {
+      if (!dlg.open || timer) return;
+      var done = function () { timer = null; dlg.classList.remove('closing'); dlg.close(); opener.setAttribute('aria-expanded', 'false'); };
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+      dlg.classList.add('closing'); timer = setTimeout(done, 200);
+    };
+    opener.addEventListener('click', open);
+    $('#how-close').addEventListener('click', close);
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+    if (location.hash === '#how') open();
+  }
   function esc(s) {
     return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -745,7 +767,7 @@
     if (text.length < 60) { msg.textContent = 'Paste at least a short paragraph that argues for something, or a link to a page.'; msg.hidden = false; return; }
     var max = maxText(), truncated = text.length > max;
     if (truncated) text = text.slice(0, max);
-    var tier = $('#depth').value === 'quick' ? 'default' : 'complex';
+    var tier = depth() === 'quick' ? 'default' : 'complex';
     var R = { source: 'live', startedAt: Date.now(), finishedAt: 0, tier: tier, text: text, textLen: text.length, truncated: truncated, maxChars: max, sourceUrl: url || '', map: null, formal: null, numbers: null, appraisal: null, repairDone: false, fixTried: false, edited: {} };
     S.R = R; S.checks = {}; S.numChecks = {}; S.open = {}; S.progOpen = false;
     pipeline(R, {});
@@ -985,7 +1007,7 @@
   function renderHosted() {
     if (!HOSTED) return;
     var st = H.status, via = $('#via'), free = !!(st && st.free);
-    var tier = $('#depth').value === 'quick' ? 'default' : 'complex';
+    var tier = depth() === 'quick' ? 'default' : 'complex';
     var t;
     if (H.key) t = 'Your checks use your own Anthropic API key and are read by ' + KEY_MODELS[tier].label + '.';
     else if (free) t = 'Free checks on this site are read by ' + st.model.label + '. The free allowance is limited each month, and a free check reads up to ' + maxText().toLocaleString() + ' characters.';
@@ -1036,7 +1058,6 @@
     $('#key-use').addEventListener('click', useKey);
     $('#key-forget').addEventListener('click', forgetKey);
     $('#key').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); useKey(); } });
-    $('#depth').addEventListener('change', renderHosted);
     $('#how-who').textContent = 'On this site, free checks are read by the model named above the Check button. With your own Anthropic API key, the text is read by Claude.';
     $('#how-links').textContent = 'You can paste a link in place of the text. This site fetches the page and extracts its text, and it reads PDF links as well. If the site blocks readers or needs a login, paste the text.';
     $('#legend-judged').textContent = ' is the language model\u2019s assessment against a named standard. It can be disputed.';
@@ -1566,12 +1587,19 @@
   function start(data) {
     data = data || {};
     if (typeof data.text === 'string') $('#src').value = data.text;
-    if (data.depth === 'quick' || data.depth === 'thorough') $('#depth').value = data.depth;
+    if (data.depth === 'quick' || data.depth === 'thorough') setDepth(data.depth);
     updateCount();
     $('#run').addEventListener('click', run);
     $('#progress').addEventListener('click', onProgressClick);
     $('#progress').addEventListener('toggle', function (e) { if (e.target && e.target.classList && e.target.classList.contains('ran')) S.progOpen = e.target.open; }, true);
     $('#file').addEventListener('change', onFile);
+    $('#depth-wrap').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-depth]') : null;
+      if (!b || S.running) return;
+      setDepth(b.getAttribute('data-depth'));
+      if (HOSTED) renderHosted();
+    });
+    initDrawer();
     $('#src').addEventListener('input', updateCount);
     $('#tabs').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-example]') : null;
@@ -1596,7 +1624,7 @@
     refreshAvailability();
   }
   var hot = window.claude && window.claude.hot;
-  try { if (hot && hot.snapshot) hot.snapshot(function () { return { text: $('#src').value.slice(0, 200000), depth: $('#depth').value }; }); } catch (e) { /* optional */ }
+  try { if (hot && hot.snapshot) hot.snapshot(function () { return { text: $('#src').value.slice(0, 200000), depth: depth() }; }); } catch (e) { /* optional */ }
   var boot = function (d) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(d); }); else start(d); };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 

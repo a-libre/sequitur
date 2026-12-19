@@ -48,14 +48,15 @@ mark{background:var(--highlight);color:var(--on-highlight);padding:.02em .18em;m
 <style>
 header.top{position:sticky;top:0;z-index:20;background:var(--paper);background:color-mix(in srgb,var(--paper) 86%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .top-in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;max-width:var(--measure-full);margin:0 auto}
-.mark{font-size:24px;font-weight:500;line-height:1.2;letter-spacing:-.02em;color:var(--soft);text-decoration:none}
+.mark{display:inline-flex;align-items:center;gap:10px;font-size:24px;font-weight:500;line-height:1.2;letter-spacing:-.02em;color:var(--soft);text-decoration:none}
 .mark:hover{color:var(--soft)}
-.top nav a{font:400 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-decoration:none;padding-block:4px}
-.top nav a:hover{color:var(--ink)}
+.mark svg{flex:none;width:22px;height:22px;fill:var(--accent)}
+.navbtn{appearance:none;background:none;border:0;padding:4px 0;font:400 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);cursor:pointer;transition:color .3s ease}
+.navbtn:hover,.navbtn[aria-expanded="true"]{color:var(--ink)}
 </style>
 <header class="top"><div class="top-in">
-  <a class="mark" href="#top">Sequitur</a>
-  <nav><a href="#how">How it works</a></nav>
+  <a class="mark" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6.2" r="2.7"/><circle cx="5.4" cy="17.6" r="2.7"/><circle cx="18.6" cy="17.6" r="2.7"/></svg>Sequitur</a>
+  <nav><button type="button" class="navbtn" id="how-open" aria-haspopup="dialog" aria-controls="how" aria-expanded="false">How it works</button></nav>
 </div></header>
 
 <main id="top">
@@ -77,17 +78,23 @@ header.top{position:sticky;top:0;z-index:20;background:var(--paper);background:c
 </section>
 
 <style>
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);padding:30px 24px;box-shadow:var(--shadow-card)}
-@media (min-width:821px){.card{padding:44px 48px}}
+/* The text box is the card: one field, with one bar of controls along its foot. */
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.composer{background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-card);box-shadow:var(--shadow-card);transition:border-color .3s ease}
+.composer:focus-within{border-color:var(--ink)}
+.composer:has(#src:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
 label.lab,.edlab{display:block;font:400 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
-textarea,input[type=text],input[type=password],select{width:100%;font:inherit;font-size:16px;line-height:1.4;color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-control);padding:10px 12px;transition:border-color .3s ease}
+textarea,input[type=text],input[type=password]{width:100%;font:inherit;font-size:16px;line-height:1.4;color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-control);padding:10px 12px;transition:border-color .3s ease}
 textarea::placeholder,input::placeholder{color:var(--soft);opacity:1}
-textarea:hover,input[type=text]:hover,input[type=password]:hover,select:hover{border-color:var(--ink)}
-textarea:focus-visible,input[type=text]:focus-visible,input[type=password]:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-color:var(--ink);border-radius:var(--radius-control)}
-textarea{min-height:168px;resize:vertical;line-height:1.5}
-select{width:auto;max-width:100%;appearance:none;-webkit-appearance:none;padding:9px 34px 9px 12px;background-image:linear-gradient(45deg,transparent 50%,var(--soft) 50%),linear-gradient(135deg,var(--soft) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+textarea:hover,input[type=text]:hover,input[type=password]:hover{border-color:var(--ink)}
+textarea:focus-visible,input[type=text]:focus-visible,input[type=password]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-color:var(--ink);border-radius:var(--radius-control)}
+select{width:auto;max-width:100%;font:inherit;font-size:16px;line-height:1.4;color:var(--ink);background-color:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius-control);appearance:none;-webkit-appearance:none;padding:9px 34px 9px 12px;background-image:linear-gradient(45deg,transparent 50%,var(--soft) 50%),linear-gradient(135deg,var(--soft) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;transition:border-color .3s ease}
+select:hover{border-color:var(--ink)}
+#src{display:block;min-height:184px;max-height:60vh;resize:none;field-sizing:content;border:0;border-radius:var(--radius-card) var(--radius-card) 0 0;background:transparent;font-size:17px;line-height:1.55;padding:22px 24px 12px;outline:none}
+#count{display:block;padding:0 24px 10px;text-align:right;font:400 12px/1.4 var(--font-mono);letter-spacing:.04em;color:var(--soft);font-variant-numeric:tabular-nums}
+#count:empty{display:none}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
 .row{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;margin-top:14px}
-.row .grow{flex:1 1 auto}
 .btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:var(--radius-pill);background:var(--ink);color:var(--paper);font:400 12px/1.2 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;padding:14px 22px;cursor:pointer;transition:transform .3s ease,box-shadow .3s ease,color .3s ease,border-color .3s ease,background-color .3s ease}
 .btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:var(--shadow-lift)}
 .btn:active:not(:disabled){transform:scale(.98);transition-duration:.15s}
@@ -96,50 +103,61 @@ select{width:auto;max-width:100%;appearance:none;-webkit-appearance:none;padding
 .btn.small:hover:not(:disabled){background:var(--ink);color:var(--paper);border-color:var(--ink);transform:none;box-shadow:none}
 .btn.ghost,.btn.small.ghost{background:none;border-color:var(--line);color:var(--muted)}
 .btn.ghost:hover:not(:disabled),.btn.small.ghost:hover:not(:disabled){background:none;color:var(--ink);border-color:var(--ink);transform:none;box-shadow:none}
-.filebtn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:var(--radius-pill);color:var(--muted);padding:9px 14px;font:400 14px/1.2 var(--font-mono);cursor:pointer;position:relative;transition:color .3s ease,border-color .3s ease}
+.bar .btn{height:40px;padding:0 22px;margin-left:auto}
+#run:not(:disabled)::after{content:"\2192";display:inline-block;transition:transform .3s ease}
+#run:hover:not(:disabled)::after{transform:translateX(3px)}
+.filebtn{position:relative;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 13px;border:1px solid var(--line);border-radius:var(--radius-pill);color:var(--muted);font:400 14px/1 var(--font-mono);cursor:pointer;transition:color .3s ease,border-color .3s ease}
 .filebtn:hover{color:var(--ink);border-color:var(--ink)}
+.filebtn svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
 .filebtn:focus-within{outline:2px solid var(--accent);outline-offset:3px}
-#count{font:400 12px/1.4 var(--font-mono);letter-spacing:.04em;color:var(--soft);font-variant-numeric:tabular-nums}
+.segs{display:inline-flex;gap:6px}
+.seg{appearance:none;height:40px;padding:0 14px;background:none;border:1px solid var(--line);border-radius:var(--radius-pill);color:var(--soft);font:400 11px/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:color .3s ease,border-color .3s ease,background-color .3s ease}
+.seg:hover{color:var(--ink);border-color:var(--ink)}
+.seg[aria-pressed="true"]{color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
+@media (max-width:560px){
+  #src{padding:18px 18px 10px} #count{padding:0 18px 10px} .bar{padding:10px}
+  .filebtn{width:40px;padding:0;justify-content:center} .filebtn .txt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .bar .btn{flex:1 1 12rem;height:44px}
+}
 #input-msg,#key-msg,.note-edit{font-size:14px;line-height:1.5;color:var(--muted);border-left:2px solid var(--marker);padding-left:14px;max-width:64ch}
 #input-msg{margin:16px 0 0} #key-msg{margin:12px 0 0}
-.notice{margin:16px 0 0;padding:16px 18px;background:var(--tint);border:1px solid var(--line);border-radius:var(--radius-panel);font-size:15px;line-height:1.55;color:var(--ink)}
+.notice{margin:14px 0 0;padding:14px 18px;background:var(--tint);border:1px solid var(--line);border-radius:var(--radius-panel);font-size:14px;line-height:1.5;color:var(--muted)}
 #run-error{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:baseline;margin:16px 0 0;padding:16px 18px;background:var(--danger-tint);border-radius:var(--radius-panel);font-size:15px;line-height:1.55;color:var(--ink)}
 #run-error::before{content:"Error";font:500 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--danger)}
-.depth{display:flex;align-items:center;gap:10px;font:400 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.depth select{font-family:var(--font-sans);letter-spacing:0;text-transform:none}
-#hosted{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
-#via,#via-claude{margin:0 0 10px;font-size:15px;line-height:1.55;color:var(--muted)}
-.keybox{border:1px solid var(--line);border-radius:var(--radius-tile);background:var(--tint)}
-.keybox>summary{cursor:pointer;padding:12px 16px;font-weight:500;font-size:15px;color:var(--ink);list-style:none}
+#hosted{margin-top:14px}
+#via,#via-claude,#privacy{margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--soft);max-width:64ch}
+#via{color:var(--muted)} #privacy{margin:12px 0 0} #hosted+#privacy{margin-top:10px}
+.keybox{margin-top:8px}
+.keybox>summary{display:inline-flex;align-items:center;gap:.5em;cursor:pointer;padding:4px 0;font-size:14px;line-height:1.5;color:var(--accent);list-style:none;transition:color .3s ease}
+.keybox>summary:hover{color:var(--ink)}
 .keybox>summary::-webkit-details-marker{display:none}
-.keybox>summary::before{content:"+";display:inline-block;width:1rem;font:400 15px/1 var(--font-mono);color:var(--accent);margin-right:.35em}
+.keybox>summary::before{content:"+";font:400 14px/1 var(--font-mono)}
 .keybox[open]>summary::before{content:"\2212"}
-.keybody{padding:2px 16px 16px}
+.keybody{margin-top:8px;padding:18px;border:1px solid var(--line);border-radius:var(--radius-panel);background:var(--surface)}
 .keybody .row{margin-top:0} .keybody input[type=password]{flex:1 1 14rem;width:auto;min-width:0}
 .check{display:flex;align-items:center;gap:10px;margin:12px 0 10px;font-size:15px;color:var(--ink);cursor:pointer}
 .check input{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:18px;height:18px;border:1px solid var(--line-strong);border-radius:5px;background:var(--surface);display:grid;place-items:center;cursor:pointer;transition:background-color .3s ease,border-color .3s ease}
 .check input:checked{background:var(--accent);border-color:var(--accent)}
 .check input:checked::after{content:"";width:9px;height:5px;border-left:2px solid var(--on-accent);border-bottom:2px solid var(--on-accent);transform:translateY(-1px) rotate(-45deg)}
 </style>
-<section id="input" class="card" aria-label="Text to check">
+<section id="input" aria-label="Text to check">
   <form id="form">
-    <label class="lab" for="src">Text to check</label>
-    <textarea id="src" rows="7" placeholder="Paste the text here, or paste a link to an article, a paper or a post." spellcheck="false"></textarea>
-    <div class="row">
-      <label class="filebtn">Open a PDF or text file<input type="file" id="file" accept=".pdf,.txt,.md,.markdown,.tex,.html,.htm,text/plain,application/pdf"></label>
-      <span id="count" class="grow" role="status"></span>
+    <div class="composer">
+      <label class="sr" for="src">Text to check</label>
+      <textarea id="src" rows="7" placeholder="Paste the text here, or a link to an article, a paper or a post." spellcheck="false"></textarea>
+      <span id="count" role="status"></span>
+      <div class="bar">
+        <label class="filebtn" title="Open a PDF or text file"><svg viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(45 12 12)" d="M16 8v8.5a4 4 0 0 1-8 0V6.5a2.5 2.5 0 0 1 5 0V16a1 1 0 0 1-2 0V8"/></svg><span class="txt">Attach a file</span><input type="file" id="file" accept=".pdf,.txt,.md,.markdown,.tex,.html,.htm,text/plain,application/pdf"></label>
+        <div class="segs" id="depth-wrap" role="group" aria-label="Depth of the check">
+          <button type="button" class="seg" data-depth="thorough" aria-pressed="true" title="Thorough: a few minutes">Thorough</button>
+          <button type="button" class="seg" data-depth="quick" aria-pressed="false" title="Quicker: less careful">Quicker</button>
+        </div>
+        <button type="button" id="run" class="btn">Check this argument</button>
+      </div>
     </div>
-    <div class="row">
-      <label class="depth" for="depth" id="depth-wrap">Depth
-        <select id="depth">
-          <option value="thorough">Thorough, a few minutes</option>
-          <option value="quick">Quicker, less careful</option>
-        </select>
-      </label>
-      <span class="grow"></span>
-      <button type="button" id="run" class="btn">Check this argument</button>
-    </div>
+    <p id="input-msg" role="status" hidden></p>
+    <p id="unavailable" class="notice" hidden>Checking your own text needs this page to be open inside Claude, with Claude allowed to run. The worked examples below run in full without it.</p>
     <div id="hosted" hidden>
       <p id="via" role="status"></p>
       <p id="via-claude" hidden>If you have a Claude account, you can also <a href="#" rel="noopener">open Sequitur inside Claude</a>, where it runs under your own plan.</p>
@@ -158,9 +176,7 @@ select{width:auto;max-width:100%;appearance:none;-webkit-appearance:none;padding
         </div>
       </details>
     </div>
-    <p id="input-msg" role="status" hidden></p>
-    <p id="unavailable" class="notice" hidden>Checking your own text needs this page to be open inside Claude, with Claude allowed to run. The worked examples below run in full without it.</p>
-    <p class="fine" id="privacy" style="margin:12px 0 0">A link is read through your Exa connector, if you have added one to Claude. Your text is sent to Claude under your own account. A copy of your last check is kept in this browser and nowhere else.</p>
+    <p id="privacy">A link is read through your Exa connector, if you have added one to Claude. Your text is sent to Claude under your own account. A copy of your last check is kept in this browser and nowhere else.</p>
   </form>
 </section>
 <p id="run-error" role="alert" hidden></p>
@@ -333,20 +349,47 @@ ul.tree li{margin:0 0 8px}
 <div id="report"></div>
 
 <style>
-#how{margin-top:88px;padding-top:56px;border-top:1px solid var(--line);color:var(--muted)}
-#how h2{font-size:clamp(28px,6.6vw,36px);line-height:1.15;letter-spacing:-.02em;margin-bottom:16px} #how h3{font-size:20px;line-height:1.25;letter-spacing:-.015em;margin:44px 0 10px}
-#how p,#how ul.plain{max-width:64ch}
-ol.how{margin:20px 0 0;padding:0;list-style:none;counter-reset:how;border-top:1px solid var(--line)}
-ol.how li{counter-increment:how;display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;padding:16px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.55}
-ol.how li::before{content:counter(how,decimal-leading-zero);font:500 13px/1.8 var(--font-mono);letter-spacing:.04em;color:var(--soft)}
+/* "How it works" is a drawer on the right: the page stays where it was. */
+html:has(dialog.drawer[open]){overflow:hidden}
+dialog.drawer{position:fixed;inset:12px 12px 12px auto;margin:0;width:min(520px,calc(100vw - 24px));height:auto;max-width:none;max-height:none;padding:0;border:0;border-radius:var(--radius-card);background:var(--surface);color:var(--muted);box-shadow:0 0 0 1px var(--line),0 40px 80px -30px rgba(0,0,0,.8);overflow:hidden}
+dialog.drawer::backdrop{background:rgba(0,0,0,.6)}
+dialog.drawer[open]{animation:drawer-in .5s cubic-bezier(.2,.7,.2,1)}
+dialog.drawer[open]::backdrop{animation:scrim-in .3s ease}
+dialog.drawer.closing{animation:drawer-out .2s ease forwards}
+dialog.drawer.closing::backdrop{animation:scrim-out .2s ease forwards}
+@keyframes drawer-in{from{transform:translateX(calc(100% + 12px))}}
+@keyframes drawer-out{to{transform:translateX(calc(100% + 12px))}}
+@keyframes scrim-in{from{opacity:0}} @keyframes scrim-out{to{opacity:0}}
+.drawer-in{display:flex;flex-direction:column;height:100%}
+.drawer-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 20px 16px 28px;border-bottom:1px solid var(--line)}
+.drawer-head h2{font-size:24px;line-height:1.15;letter-spacing:-.02em}
+.iconbtn{appearance:none;display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:var(--radius-pill);background:none;color:var(--muted);cursor:pointer;transition:color .3s ease,border-color .3s ease}
+.iconbtn:hover{color:var(--ink);border-color:var(--ink)}
+.iconbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.drawer-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px 28px 36px;font-size:15px;line-height:1.55}
+.drawer-body h3{font-size:18px;line-height:1.3;letter-spacing:-.01em;margin:36px 0 10px}
+.drawer-body p{margin:0 0 .6em}
+@media (max-width:560px){dialog.drawer{inset:8px 8px 8px auto;width:calc(100vw - 16px)} .drawer-head{padding:16px 14px 14px 20px} .drawer-body{padding:18px 20px 28px}}
+ol.how{margin:18px 0 0;padding:0;list-style:none;counter-reset:how;border-top:1px solid var(--line)}
+ol.how li{counter-increment:how;display:grid;grid-template-columns:36px minmax(0,1fr);gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
+ol.how li::before{content:counter(how,decimal-leading-zero);font:500 12px/1.95 var(--font-mono);letter-spacing:.04em;color:var(--soft)}
 ol.how b{display:block;font-weight:500;color:var(--ink)}
-.syntax{width:100%;border-collapse:collapse;font-size:15px;line-height:1.55;color:var(--muted)}
-.syntax td{padding:12px 14px 12px 0;border-bottom:1px solid var(--line);vertical-align:baseline}
-.syntax td:first-child{font:400 13px/1.6 var(--font-mono);color:var(--ink);white-space:nowrap;padding-right:18px}
+.syntax{width:100%;border-collapse:collapse;color:var(--muted)}
+.syntax td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:baseline}
+.syntax td:first-child{font:400 13px/1.6 var(--font-mono);color:var(--ink);white-space:nowrap;padding-right:16px}
 .scroll{overflow-x:auto}
 </style>
-<section id="how">
-  <h2>How it works</h2>
+
+
+</main>
+
+<dialog id="how" class="drawer" aria-labelledby="how-title">
+  <div class="drawer-in">
+    <header class="drawer-head">
+      <h2 id="how-title">How it works</h2>
+      <button type="button" class="iconbtn" id="how-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="drawer-body">
   <p id="how-who">On this page, the language model is Claude, and it runs under your own Claude account.</p>
   <ol class="how">
     <li><div><b>Map.</b> A language model reads the text and lists its claims, and how each claim is meant to support the next.</div></li>
@@ -386,9 +429,9 @@ ol.how b{display:block;font-weight:500;color:var(--ink)}
     <tr><td>a = b, a != b</td><td>Identity and non-identity.</td></tr>
     <tr><td>[]A, &lt;&gt;A</td><td>Necessarily A. Possibly A.</td></tr>
   </table></div>
-</section>
-
-</main>
+    </div>
+  </div>
+</dialog>
 
 <!--SCRIPTS-->
 </body>
