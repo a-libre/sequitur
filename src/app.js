@@ -1169,7 +1169,7 @@
     h += '<p class="kicker">' + (o.judged ? 'Verdict' : 'Provisional result from the machine checks') + '</p>';
     h += '<h2 class="vlabel">' + esc(o.spec.label) + '</h2>';
     h += '<p class="thesis"><span class="thesis-tag">Conclusion tested</span> ' + esc(R.map.thesis) + '</p>';
-    if (ap && ap.headline) h += '<p class="vhead">' + esc(ap.headline) + '</p>';
+    if (ap && ap.headline) h += '<p class="vhead"><mark>' + esc(ap.headline) + '</mark></p>';
     if (ap && ap.explanation) h += '<p class="vexp">' + esc(ap.explanation) + '</p>';
     if (ap && (ap.headline || ap.explanation)) h += '<p class="vprov">' + prov('judged') + ' The verdict and its explanation are ' + esc(who(R)) + '\u2019s reading of the checked results.</p>';
     h += '<dl class="tally"><div><dt>' + prov('machine') + '</dt><dd>' + esc(plural(args.length, 'argument', 'arguments') + (nNums ? ' and ' + plural(nNums, 'figure', 'figures') : '')) + '</dd></div>' +
