@@ -79,7 +79,13 @@ Three things limit what free checks can cost.
 
 1. An AI Gateway budget on the Vercel project is the hard monthly limit. When it is reached, the gateway refuses further calls, and the page offers visitors their own key instead. An account without purchased credits is limited by its free monthly credit instead.
 2. `api/ask.js` only runs Sequitur's own stages, caps the length of the text, and limits how many calls one address can make in ten minutes (`rateMax`). That limit is held in memory, so it only blunts bursts.
-3. A rate-limit rule in the Vercel Firewall for `/api/ask` and `/api/read` is worth adding. It is not set up yet.
+3. A rate-limit rule in the Vercel Firewall for `/api/ask` and `/api/read` holds across server instances, which the in-memory limit does not. Add one to any deployment that offers free checks.
+
+## Run your own copy
+
+1. Fork this repository and import the fork into Vercel. `vercel.json` holds the build settings, so there is nothing to configure.
+2. Free checks call Vercel AI Gateway with the project's own OIDC token, so the Vercel account that owns the project pays for them. Set `free` to `false` in `sequitur.config.json` if visitors should bring their own Anthropic API key instead.
+3. If you keep free checks on, set a monthly AI Gateway budget on the project before you share its address.
 
 ## A visitor's own key
 
@@ -96,3 +102,18 @@ python3 tests/test_hosted.py   # the hosted form, with scripted answers
 ```
 
 The two browser suites need Python with Playwright, and Chrome at `/usr/bin/google-chrome`.
+
+## License
+
+Sequitur is released under the [MIT License](LICENSE).
+
+It uses this third-party software, each under its own license:
+
+| Software | License | Where it is used |
+| --- | --- | --- |
+| [pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | Apache-2.0 | Reads PDF files in the browser. The hosted site serves a copy from `/vendor/pdfjs/`. |
+| [Readability](https://github.com/mozilla/readability) | Apache-2.0 | Extracts the text of a linked page on the server. |
+| [linkedom](https://github.com/WebReflection/linkedom) | ISC | Parses a linked page on the server. |
+| [undici](https://github.com/nodejs/undici) | MIT | Fetches a linked page on the server. |
+
+The page loads the Inter and Geist Mono typefaces from Google Fonts. Both are under the SIL Open Font License.
