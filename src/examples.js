@@ -345,7 +345,13 @@ var SEQ_BUILD_EXAMPLE = {
     { symbol: 'Harms(p)', meaning: 'practice p harms students\' health or learning' },
     { symbol: 'Avoidable(p)', meaning: 'schools can change practice p at an acceptable cost' },
     { symbol: 'LowersAttainment(p)', meaning: 'practice p lowers attendance or grades' },
-    { symbol: 'DefeatsPurpose(p)', meaning: 'practice p works against the purpose of a school' }
+    { symbol: 'DefeatsPurpose(p)', meaning: 'practice p works against the purpose of a school' },
+    { symbol: 'ForcesEarlyWaking(p)', meaning: 'practice p makes most teenagers wake before their body clock is ready' },
+    { symbol: 'ImpairsAttention(p)', meaning: 'practice p impairs students\' attention and mood' },
+    { symbol: 'BreachesCare(p)', meaning: 'practice p breaches a school\'s duty of care' },
+    { symbol: 'ReducesLearning(p)', meaning: 'practice p reduces what students learn' },
+    { symbol: 'CanEnd(p)', meaning: 'schools are able to end practice p' },
+    { symbol: 'Adapts(p)', meaning: 'students adapt to practice p' }
   ],
   'for': [
     {
@@ -353,13 +359,35 @@ var SEQ_BUILD_EXAMPLE = {
       idea: 'An early start costs teenagers sleep, lost sleep harms them, and the harm can be avoided at an acceptable cost.',
       premises: [
         { reading: 'Starting lessons before 8:30 leaves most teenagers short of sleep.', short: 'An early start cuts teenagers\' sleep.', formula: 'CutsSleep(early_start)', kind: 'fact', rating: 'plausible',
-          objection: 'Teenagers who are allowed to sleep later may simply go to bed later, so a later start might add little sleep.' },
+          objection: 'Teenagers who are allowed to sleep later may simply go to bed later, so a later start might add little sleep.',
+          support: { idea: 'An early start forces teenagers to wake before their body clock is ready, and they cannot make up the sleep at the other end of the night.',
+            premises: [
+              { reading: 'Starting lessons before 8:30 makes most teenagers wake before their body clock is ready.', short: 'It forces teenagers to wake too early.', formula: 'ForcesEarlyWaking(early_start)', kind: 'fact', rating: 'plausible',
+              objection: 'The body clock differs between teenagers, and some wake early without difficulty.' },
+              { reading: 'Any practice that makes most teenagers wake before their body clock is ready leaves most of them short of sleep.', short: 'Forced early waking leaves them short of sleep.', formula: 'all p. (ForcesEarlyWaking(p) -> CutsSleep(p))', kind: 'principle', rating: 'plausible',
+              objection: 'A teenager who goes to bed early enough could still get a full night of sleep.' }
+            ] } },
         { reading: 'Any school practice that leaves most teenagers short of sleep harms their health or learning.', short: 'Whatever cuts their sleep harms them.', formula: 'all p. (CutsSleep(p) -> Harms(p))', kind: 'principle', rating: 'uncontroversial',
-          objection: 'The harm from a modest loss of sleep may be small for many students, and some cope with it well.' },
+          objection: 'The harm from a modest loss of sleep may be small for many students, and some cope with it well.',
+          support: { idea: 'Lost sleep impairs attention and mood, and impaired attention and mood are a harm to health or learning.',
+            premises: [
+              { reading: 'Any practice that leaves most teenagers short of sleep impairs their attention and mood.', short: 'Lost sleep impairs attention and mood.', formula: 'all p. (CutsSleep(p) -> ImpairsAttention(p))', kind: 'principle', rating: 'uncontroversial',
+              objection: 'The size of the effect depends on how much sleep is lost.' },
+              { reading: 'Any practice that impairs students\' attention and mood harms their health or learning.', short: 'Impaired attention and mood are a harm.', formula: 'all p. (ImpairsAttention(p) -> Harms(p))', kind: 'principle', rating: 'uncontroversial',
+              objection: 'A small impairment might make no measurable difference to grades.' }
+            ] } },
         { reading: 'Schools can move their start time at an acceptable cost.', short: 'Schools can afford to start later.', formula: 'Avoidable(early_start)', kind: 'fact', rating: 'contestable',
-          objection: 'Bus timetables, parents\' working hours, sports and after-school jobs are built around the current start, and changing them is expensive.' },
+          objection: 'Bus timetables, parents\' working hours, sports and after-school jobs are built around the current start, and changing them is expensive.',
+          support: { leaf: true, basis: 'The budgets and timetables of school districts that have already moved their start time would show what the change costs.' } },
         { reading: 'Schools should end any practice that harms students and can be changed at an acceptable cost.', short: 'End what harms students, if it is affordable.', formula: 'all p. ((Harms(p) & Avoidable(p)) -> ShouldEnd(p))', kind: 'value', rating: 'plausible',
-          objection: 'A school may reasonably keep a harmful practice if ending it would cause greater harm somewhere else, for example to families\' routines.' }
+          objection: 'A school may reasonably keep a harmful practice if ending it would cause greater harm somewhere else, for example to families\' routines.',
+          support: { idea: 'A school owes its students a duty of care, and keeping an avoidable harm in place breaches that duty.',
+            premises: [
+              { reading: 'Keeping any practice that harms students, when it can be changed at an acceptable cost, breaches a school\'s duty of care.', short: 'Keeping an avoidable harm breaches the duty of care.', formula: 'all p. ((Harms(p) & Avoidable(p)) -> BreachesCare(p))', kind: 'principle', rating: 'plausible',
+              objection: 'The duty of care may cover only serious harms, not every harm.' },
+              { reading: 'Schools should end any practice that breaches their duty of care.', short: 'End what breaches the duty of care.', formula: 'all p. (BreachesCare(p) -> ShouldEnd(p))', kind: 'value', rating: 'uncontroversial',
+              objection: 'Two duties can pull in different directions, and then one of them has to give way.' }
+            ] } }
       ]
     },
     {
@@ -367,11 +395,20 @@ var SEQ_BUILD_EXAMPLE = {
       idea: 'An early start lowers attendance or grades, and a school should not work against its own purpose.',
       premises: [
         { reading: 'Starting lessons before 8:30 lowers attendance or grades.', short: 'An early start lowers attendance or grades.', formula: 'LowersAttainment(early_start)', kind: 'fact', rating: 'plausible',
-          objection: 'The gains measured after a later start are modest and uneven, and other changes made at the same time could explain them.' },
+          objection: 'The gains measured after a later start are modest and uneven, and other changes made at the same time could explain them.',
+          support: { leaf: true, basis: 'Attendance records and grades from the same schools, before and after a change of start time, would settle it.' } },
         { reading: 'Any practice that lowers attendance or grades works against the purpose of a school.', short: 'That works against a school\'s purpose.', formula: 'all p. (LowersAttainment(p) -> DefeatsPurpose(p))', kind: 'principle', rating: 'uncontroversial',
-          objection: 'A school has purposes besides attendance and grades, such as preparing students for the hours of working life.' },
+          objection: 'A school has purposes besides attendance and grades, such as preparing students for the hours of working life.',
+          support: { idea: 'A school exists so that students learn, and lower attendance or grades mean that they learn less.',
+            premises: [
+              { reading: 'Any practice that lowers attendance or grades reduces what students learn.', short: 'Lower attendance or grades mean less learning.', formula: 'all p. (LowersAttainment(p) -> ReducesLearning(p))', kind: 'principle', rating: 'plausible',
+              objection: 'Grades measure learning imperfectly, so grades can fall while learning does not.' },
+              { reading: 'Any practice that reduces what students learn works against the purpose of a school.', short: 'Less learning works against a school\'s purpose.', formula: 'all p. (ReducesLearning(p) -> DefeatsPurpose(p))', kind: 'principle', rating: 'uncontroversial',
+              objection: 'A school has other purposes as well, such as care and socialisation.' }
+            ] } },
         { reading: 'Schools should end any practice that works against their purpose.', short: 'End what works against the purpose.', formula: 'all p. (DefeatsPurpose(p) -> ShouldEnd(p))', kind: 'value', rating: 'contestable',
-          objection: 'Nearly every practice trades one aim off against another, so this principle would condemn far too much.' }
+          objection: 'Nearly every practice trades one aim off against another, so this principle would condemn far too much.',
+          support: { leaf: true, basis: 'This is a basic value about what an institution owes to its own purpose. No observation would settle it.' } }
       ]
     }
   ],
@@ -381,9 +418,17 @@ var SEQ_BUILD_EXAMPLE = {
       idea: 'A school is only obliged to make the changes it can afford, and this one costs too much.',
       premises: [
         { reading: 'Schools cannot move their start time at an acceptable cost.', short: 'Schools cannot afford to start later.', formula: '~Avoidable(early_start)', kind: 'fact', rating: 'contestable',
-          objection: 'Some school districts have already moved their start times, which suggests that the cost can be managed.' },
+          objection: 'Some school districts have already moved their start times, which suggests that the cost can be managed.',
+          support: { leaf: true, basis: 'The same cost records would settle it: what districts paid for buses, staffing and after-school care when they moved their start time.' } },
         { reading: 'Schools should end a practice only if they can change it at an acceptable cost.', short: 'No duty to end what is unaffordable to change.', formula: 'all p. (ShouldEnd(p) -> Avoidable(p))', kind: 'principle', rating: 'plausible',
-          objection: 'If a harm is serious enough, a school should end the practice even at a high cost.' }
+          objection: 'If a harm is serious enough, a school should end the practice even at a high cost.',
+          support: { idea: 'Nobody is obliged to do what they are unable to do, and a school is able to end a practice only if the change is affordable.',
+            premises: [
+              { reading: 'If schools should end a practice, then they are able to end it.', short: 'Ought implies can.', formula: 'all p. (ShouldEnd(p) -> CanEnd(p))', kind: 'principle', rating: 'uncontroversial',
+              objection: 'Some philosophers hold that a duty can remain even when it cannot be met.' },
+              { reading: 'Schools are able to end a practice only if they can change it at an acceptable cost.', short: 'A school can end only what is affordable to change.', formula: 'all p. (CanEnd(p) -> Avoidable(p))', kind: 'principle', rating: 'contestable',
+              objection: 'Being able to do something and being able to afford it are different things: a costly change is still possible.' }
+            ] } }
       ]
     },
     {
@@ -391,9 +436,17 @@ var SEQ_BUILD_EXAMPLE = {
       idea: 'If an early start does not harm students, schools have no reason to end it.',
       premises: [
         { reading: 'Starting lessons before 8:30 does not harm students\' health or learning.', short: 'An early start does not harm students.', formula: '~Harms(early_start)', kind: 'fact', rating: 'doubtful',
-          objection: 'Sleep researchers and paediatric bodies have linked early starts to lost sleep and poorer health.' },
+          objection: 'Sleep researchers and paediatric bodies have linked early starts to lost sleep and poorer health.',
+          support: { idea: 'Teenagers adjust their bedtime to the start of the school day, and a practice that students have adjusted to does them no harm.',
+            premises: [
+              { reading: 'Teenagers adapt to an early start by going to bed earlier.', short: 'Teenagers adapt by going to bed earlier.', formula: 'Adapts(early_start)', kind: 'fact', rating: 'doubtful',
+              objection: 'Sleep studies report that most teenagers cannot fall asleep early, whatever time they go to bed.' },
+              { reading: 'Any practice that students adapt to does not harm their health or learning.', short: 'What students adapt to does not harm them.', formula: 'all p. (Adapts(p) -> ~Harms(p))', kind: 'principle', rating: 'contestable',
+              objection: 'People adapt to many things that still harm them.' }
+            ] } },
         { reading: 'Schools should end a practice only if it harms students\' health or learning.', short: 'No duty to end what does no harm.', formula: 'all p. (ShouldEnd(p) -> Harms(p))', kind: 'principle', rating: 'plausible',
-          objection: 'A practice could deserve to end for other reasons, such as unfairness or wasted time.' }
+          objection: 'A practice could deserve to end for other reasons, such as unfairness or wasted time.',
+          support: { leaf: true, basis: 'This is a basic value about the limits of a school\'s duties. No observation would settle it.' } }
       ]
     }
   ]

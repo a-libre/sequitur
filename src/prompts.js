@@ -217,7 +217,8 @@ var SEQ_PROMPTS = (function () {
   }
 
   // ---- build mode: a thesis in, arguments for and against it out
-  var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ {"reading": "the premise as one clear full sentence", "short": "the same premise in at most ten plain words", "formula": "the premise in the formula syntax below", "kind": "fact" | "principle" | "value" | "definition", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "objection": "the strongest objection to this premise, in one or two full sentences"} ]}';
+  var PREMISE_SHAPE = '{"reading": "the premise as one clear full sentence", "short": "the same premise in at most ten plain words", "formula": "the premise in the formula syntax below", "kind": "fact" | "principle" | "value" | "definition", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "objection": "the strongest objection to this premise, in one or two full sentences"}';
+  var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ ' + PREMISE_SHAPE + ' ]}';
   var BUILD_RULES = [
     'How to write arguments that the prover will accept:',
     '- First choose the form of the thesis formula. If the thesis is about one thing (a policy, an act, a claim), use one predicate applied to one named thing, such as ShouldBuild(tram_line). If it is about all things of a kind, use a general statement, such as all x. (Lie(x) -> Wrong(x)). If it says that something of a kind exists or sometimes happens, use some x. (...), such as some x. (Lie(x) & Right(x)). Do not turn a general thesis into a claim about one example.',
@@ -299,6 +300,39 @@ var SEQ_PROMPTS = (function () {
     ].join('\n');
   }
 
+  /* An argument is a tree: every line of an argument can be the conclusion of a smaller argument. */
+  function support(data) {
+    return [
+      'You are the support stage of an argument builder. Arguments were built for and against a thesis. Every line of such an argument can itself be argued for, so an argument is a tree. For each TARGET line in the data, write the shortest valid argument whose conclusion is exactly that line, or say that the line is a leaf where the tree stops.',
+      '',
+      'DATA:',
+      j(data),
+      '',
+      'A target is a leaf when a further argument would add nothing: it is a particular matter of fact that observation, measurement or a record would settle; or it is a definition; or it is a basic value that a reader either holds or does not; or almost nobody disputes it; or you cannot find premises that are easier to accept than the target itself. Do not force an argument onto a leaf.',
+      '',
+      'Reply with one JSON object and nothing else, in this shape:',
+      '{ "vocabulary": [ {"symbol": "...", "meaning": "..."} ], "supports": [ SUPPORT ] }',
+      'where each SUPPORT is either',
+      ' {"id": "the id of the target", "leaf": true, "basis": "one full sentence saying what the line rests on: the observation or record that would settle it, or that it is a definition or a basic value"}',
+      'or',
+      ' {"id": "the id of the target", "leaf": false, "idea": "one full sentence on the route the argument takes", "premises": [ PREMISE, PREMISE ]}',
+      'and each PREMISE is ' + PREMISE_SHAPE,
+      'Include every target id exactly once. In "vocabulary" list only symbols that the data does not already have.',
+      '',
+      'Rules for an argument that supports a target:',
+      '1. Do not write a conclusion. The conclusion is the formula of the target. A prover will test that your premises entail that formula exactly in first-order logic, with no step left out.',
+      '2. Use two premises where you can, and never more than three. Every premise must be needed.',
+      '3. No premise may restate the target, and no premise may entail it by itself. Each premise must be easier to accept than the target, or closer to something that can be observed.',
+      '4. The usual shapes. To support a particular fact P(c): a more basic fact about the same thing and a principle that leads from it, as in B(c) ; all a. (B(a) -> P(a)). To support a negated fact ~P(c): B(c) ; all a. (B(a) -> ~P(a)). To support a principle all a. (P(a) -> Q(a)): a chain through a middle idea, as in all a. (P(a) -> M(a)) ; all a. (M(a) -> Q(a)). Use the same variable letter as the target.',
+      '5. A principle must be general in substance: its variable must appear in its "if" part, and it must not mention a named thing.',
+      '6. A referee will look for a counterexample to every principle: an ordinary case that meets the "if" part and plainly does not meet the "then" part. Test each principle that way before you write it, and narrow it if it fails. The "then" part must not be stronger than the "if" part supports.',
+      '7. A predicate names one plain property. Do not pack a whole claim into a predicate name. Use the symbols already in the vocabulary where they fit.',
+      '8. Do not invent statistics, studies or quotations. "rating" is how a careful, neutral reader would receive the premise.',
+      '',
+      SYNTAX
+    ].join('\n');
+  }
+
   function referee(data) {
     return [
       'You are the referee stage of an argument builder. Another writer produced the arguments below, for and against a thesis. A prover has confirmed that each one is formally valid, so validity is not your concern. Your concern is whether each line is true, because a valid argument with a false line proves nothing. You did not write these arguments and you gain nothing if they survive. Be hard to convince, and be equally hard on both sides.',
@@ -313,17 +347,18 @@ var SEQ_PROMPTS = (function () {
       '- Judge the plain sentence as it is written. Do not repair it in your head.',
       '',
       'Give each line a verdict:',
-      ' "fails": the line is false, or it has a clear counterexample that an ordinary reader would accept at once, or it assumes the conclusion.',
-      ' "contestable": informed people disagree about it, but nothing knocks it down outright.',
+      ' "fails": you are confident that nearly every informed reader would call the line false as it is written, including readers who accept the conclusion of its argument. For a principle, this needs a counterexample that is an actual, familiar kind of case, that clearly meets every condition in the "if" part exactly as written, and that clearly does not meet the "then" part. A line that only restates the conclusion of its argument also fails.',
+      ' "contestable": informed people disagree about it. An objection that rests on an imagined or unusual case, on an accident or a malfunction, or on reading a word more strictly than the writer meant makes a line contestable. It does not make the line fail.',
       ' "holds": few informed people would dispute it.',
-      'Give each line a rating as well: "uncontroversial", "plausible", "contestable" or "doubtful". A line that fails is "doubtful". Do not be generous. The writer already was.',
+      'Use "fails" for a line that is plainly wrong, not for a line that you can argue with. Most lines of a serious argument are contestable, and that is the right verdict for them. A line that says that something can happen, may happen or is a risk is not refuted by a case in which it does not happen. If you fail more than one line of an argument, check each of those verdicts again.',
+      'Give each line a rating as well: "uncontroversial", "plausible", "contestable" or "doubtful". A line that fails is "doubtful". Rate as a careful, neutral reader would, and do not round upward: the writer of a line tends to rate it too kindly.',
       '',
       'Reply with one JSON object and nothing else, in this shape:',
-      '{ "lines": [ {"id": "F1.2", "verdict": "fails" | "contestable" | "holds", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "counterexample": "the counterexample as one full sentence, or an empty string if you found none", "objection": "the strongest objection to this line, in one or two full sentences", "repair": "only for a line that fails: one full sentence on how to narrow or replace it so that it survives; otherwise an empty string"} ] }',
+      '{ "lines": [ {"id": "F1.2", "verdict": "fails" | "contestable" | "holds", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "counterexample": "only for a line that fails: the counterexample as one full sentence; otherwise an empty string", "objection": "the strongest objection to this line, in one or two full sentences", "repair": "only for a line that fails: one full sentence on how to narrow or replace it so that it survives; otherwise an empty string"} ] }',
       'Include every line id from the data exactly once.'
     ].join('\n');
   }
 
-  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, construct: construct, mend: mend, referee: referee, SYNTAX: SYNTAX };
+  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, construct: construct, mend: mend, referee: referee, support: support, SYNTAX: SYNTAX };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_PROMPTS;

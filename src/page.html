@@ -414,6 +414,38 @@ dl.vocab dt{font:400 13px/1.6 var(--font-mono);color:var(--ink);overflow-wrap:an
 .dg-key .k-note{flex:1 1 100%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:640px){.dg-cols{grid-template-columns:1fr}.dg-vs{grid-template-columns:1fr}.dg-x{max-width:none}.dg-thesis{padding:20px 18px}}
+.branch{margin-top:12px}
+.branch-toggle,.dg-open{appearance:none;background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.branch-toggle{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--soft);font:400 11px/1.3 var(--font-mono);letter-spacing:.08em;text-transform:uppercase}
+.branch-toggle:hover:not(:disabled),.branch.open>.branch-toggle{color:var(--ink)}
+.branch-toggle:disabled,.dg-open:disabled{cursor:default;opacity:.7}
+.caret{display:inline-block;flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .2s ease}
+[aria-expanded="true"]>.caret{transform:rotate(45deg)}
+.branch.todo>.branch-toggle .caret,.dg-open.todo .caret{border:0;width:9px;height:9px;transform:none;background:linear-gradient(currentColor,currentColor) center/9px 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px 9px no-repeat}
+.branch-body{margin:6px 0 0;padding:4px 0 2px 14px;border-left:1px solid var(--line-strong)}
+.branch-body .sheet-sum{margin:6px 0 4px;font-size:15px;color:var(--muted)}
+.branch-body .lines.sub{list-style:none;margin:0;padding:0}
+.branch-body .lines.sub>.line{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 8px}
+.branch-body .lines.sub>.line:first-child{border-top:0}
+.branch-body .reading{font-size:15px;line-height:1.5}
+.branch-body .assess{font-size:14px}
+.branch-body .sheet-verdict{margin:8px 0 0}
+.leaf{margin:8px 0 4px;font-size:14px;line-height:1.55;color:var(--muted)}
+.leaf .tag{margin-right:8px}
+.leaf .lbl{display:block;margin:8px 0 2px;font:400 11px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+.dg-open{display:inline}
+.dg-open:hover:not(:disabled){color:var(--ink)}
+.dg-open .cw{white-space:nowrap}
+.dg-open .caret{margin-left:4px;position:relative;top:-2px;color:var(--soft)}
+.dg-open.todo .caret{top:0}
+.dg-key .leafkey .dg-dot{background:none;border:2px solid var(--soft)}
+.dg-lines li.leafline>.dg-dot{background:none;border:2px solid var(--positive)}
+.dg-lines li.leafline.warn>.dg-dot{border-color:var(--marker)} .dg-lines li.leafline.bad>.dg-dot{border-color:var(--danger)}
+.dg-sub{margin:8px 0 0}
+.dg-sub::before{bottom:6px}
+.dg-sub li:last-child{padding-bottom:2px}
+.dg-sub li{font-size:13.5px}
+.dg-leaf{display:block;margin-top:4px;font-size:13px;line-height:1.45;color:var(--soft)}
 .assess.fails{border-color:var(--danger)}
 .assess p+p{margin-top:4px}
 .sheet-verdict.second{margin:-2px 0 10px}
