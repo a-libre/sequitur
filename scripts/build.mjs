@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (name) => readFileSync(join(root, 'src', name), 'utf8');
-const SCRIPTS = ['engine.js', 'stats.js', 'prompts.js', 'examples.js', 'app.js'];
+const SCRIPTS = ['engine.js', 'stats.js', 'prompts.js', 'examples.js', 'build.js', 'app.js'];
 const page = read('page.html');
 for (const mark of ['<!--HTML_ATTRS-->', '<!--SCRIPTS-->']) {
   if (page.split(mark).length !== 2) throw new Error('the page template needs exactly one ' + mark);

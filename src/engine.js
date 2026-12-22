@@ -1619,6 +1619,61 @@ var SequiturLogic = (function () {
     return out;
   }
 
+  /* Checks for an argument that was written to support a thesis, where every premise is the writer's choice.
+   * input: { premises:[{id,formula}], conclusion, system }
+   * returns what checkArgument returns, plus
+   *   alone:      premises that give the conclusion by themselves
+   *   restates:   premises that say exactly what the conclusion says
+   *   connective: premises that say no more than "if the other premises hold, then the conclusion holds"
+   */
+  function checkBuilt(input) {
+    var res = checkArgument(input);
+    res.alone = []; res.restates = []; res.connective = [];
+    if (res.ok === false || res.verdict !== 'valid') return res;
+    var sys = input.system, ps = input.premises, conc = input.conclusion;
+    ps.forEach(function (p, i) {
+      if (quickEntails({ premises: [p.formula], conclusion: conc, system: sys, timeMs: 700 }) === 'valid') {
+        res.alone.push(p.id);
+        if (quickEntails({ premises: [conc], conclusion: p.formula, system: sys, timeMs: 700 }) === 'valid') res.restates.push(p.id);
+        return;
+      }
+      var others = ps.filter(function (_, j) { return j !== i; }).map(function (q) { return '(' + q.formula + ')'; });
+      if (!others.length) return;
+      var weakest = '(' + others.join(' & ') + ') -> (' + conc + ')';
+      if (quickEntails({ premises: [weakest], conclusion: p.formula, system: sys, timeMs: 700 }) === 'valid') res.connective.push(p.id);
+    });
+    return res;
+  }
+
+  /* Where do an argument for a thesis and an argument against it collide?
+   * input: { pro:[{id,formula}], con:[{id,formula}], system }
+   * One side proves the thesis and the other proves its denial, so their premises cannot all be true.
+   * returns {
+   *   together:    'valid' when the two sets of premises contradict each other (the expected case),
+   *   clashes:     [[proId, conId]] pairs of lines that contradict each other directly,
+   *   proRuledOut: lines of the case for that the whole case against rules out,
+   *   conRuledOut: lines of the case against that the whole case for rules out,
+   *   core:        a smallest set of lines, found by deletion, that cannot all be true }
+   */
+  function findCruxes(input) {
+    var sys = input.system, pro = input.pro || [], con = input.con || [];
+    var fs = function (xs) { return xs.map(function (x) { return x.formula; }); };
+    var contradictory = function (set) { return quickEntails({ premises: set, conclusion: 'false', system: sys, timeMs: 600 }) === 'valid'; };
+    var out = { together: null, clashes: [], proRuledOut: [], conRuledOut: [], core: null };
+    out.together = quickEntails({ premises: fs(pro).concat(fs(con)), conclusion: 'false', system: sys, timeMs: 1500 });
+    if (out.together !== 'valid') return out;
+    pro.forEach(function (a) { con.forEach(function (b) { if (contradictory([a.formula, b.formula])) out.clashes.push([a.id, b.id]); }); });
+    pro.forEach(function (a) { if (contradictory(fs(con).concat([a.formula]))) out.proRuledOut.push(a.id); });
+    con.forEach(function (b) { if (contradictory(fs(pro).concat([b.formula]))) out.conRuledOut.push(b.id); });
+    var keep = pro.concat(con);
+    for (var i = 0; i < keep.length;) {
+      var trial = keep.filter(function (_, j) { return j !== i; });
+      if (contradictory(fs(trial))) keep = trial; else i++;
+    }
+    out.core = keep.map(function (x) { return x.id; });
+    return out;
+  }
+
   function prettyOrError(src) {
     try { return { ok: true, text: pretty(parse(src)) }; }
     catch (e) { return { ok: false, message: e.message || String(e), pos: e.pos || 0 }; }
@@ -1627,6 +1682,7 @@ var SequiturLogic = (function () {
   return {
     parse: parse, pretty: pretty, prettyOrError: prettyOrError,
     checkArgument: checkArgument, checkBridges: checkBridges, quickEntails: quickEntails,
+    checkBuilt: checkBuilt, findCruxes: findCruxes,
     SYSTEMS: SYSTEMS,
     _internal: { solveSAT: solveSAT, prove: prove, clausify: clausify, buildProblem: buildProblem, findModel: findModel, entails: entails, evaluate: evaluate }
   };

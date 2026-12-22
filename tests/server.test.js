@@ -374,3 +374,24 @@ test('every route loads on a runtime that refuses to require() an ES module', ()
   const out = execFileSync(process.execPath, ['--no-experimental-require-module', '-e', script], { cwd: require('node:path').join(__dirname, '..'), encoding: 'utf8' });
   assert.equal(out.trim(), 'ok');
 });
+
+test('build mode: the route runs the two build stages and nothing looser', () => {
+  const ask = require('../api/ask.js');
+  const cfg = require('../server/gateway.js').config({ SEQ_MODEL: 'm/x', SEQ_FREE: 'on' }, {});
+  const thesis = 'Schools should start later in the morning.';
+  const made = ask.build({ stage: 'construct', args: [thesis, 'Use sleep research.'] }, cfg);
+  assert.ok(made.prompt.startsWith('You are the construction stage'));
+  assert.ok(made.prompt.includes(thesis) && made.prompt.includes('Use sleep research.'));
+  assert.ok(ask.build({ stage: 'construct', args: [thesis, ''] }, cfg).prompt);
+  // a thesis is a sentence, not a document, and the notes are bounded
+  assert.equal(ask.build({ stage: 'construct', args: ['Why?', ''] }, cfg).code, 'bad_request');
+  assert.equal(ask.build({ stage: 'construct', args: ['x'.repeat(601), ''] }, cfg).code, 'bad_request');
+  assert.equal(ask.build({ stage: 'construct', args: [thesis, 'n'.repeat(4001)] }, cfg).code, 'bad_request');
+  assert.equal(ask.build({ stage: 'construct', args: [thesis] }, cfg).code, 'bad_request');
+  assert.equal(ask.build({ stage: 'construct', args: [thesis, 5] }, cfg).code, 'bad_request');
+  assert.equal(ask.build({ stage: 'construct', args: [{ text: thesis }, ''] }, cfg).code, 'bad_request');
+  const mend = ask.build({ stage: 'mend', args: [{ arguments: [{ id: 'F1', problem: 'Not valid.' }] }] }, cfg);
+  assert.ok(mend.prompt.startsWith('You are the mending stage') && mend.prompt.includes('"id": "F1"'));
+  assert.equal(ask.build({ stage: 'mend', args: ['free text'] }, cfg).code, 'bad_request');
+  assert.equal(ask.build({ stage: 'mend', args: [{ blob: 'x'.repeat(160000) }] }, cfg).code, 'prompt_too_large');
+});

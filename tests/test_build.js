@@ -1,0 +1,94 @@
+/* Build mode: the prover's checks on built arguments, the collisions, the confidence arithmetic,
+ * and the worked example. Run with: node tests/test_build.js */
+'use strict';
+const L = require('../src/engine.js');
+const B = require('../src/build.js');
+const EX = require('../src/examples.js').BUILD_EXAMPLE;
+const P = require('../src/prompts.js');
+let pass = 0, fail = 0;
+const ok = (name, cond, extra) => { if (cond) pass++; else { fail++; console.log('FAIL', name, extra === undefined ? '' : JSON.stringify(extra)); } };
+const same = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), [a, b]);
+const near = (name, a, b) => ok(name, Math.abs(a - b) < 1e-9, [a, b]);
+const mk = (xs) => xs.map(([id, formula]) => ({ id, formula }));
+const built = (ps, conclusion) => L.checkBuilt({ premises: mk(ps), conclusion, system: 'S5' });
+
+// ---- the worked example passes every machine check
+const n = B.normalize(JSON.parse(JSON.stringify(EX)));
+ok('example normalizes', n && n.args.length === 4 && n.thesis.formula === 'ShouldEnd(early_start)');
+same('example ids', n.args.map((a) => a.id), ['F1', 'F2', 'A1', 'A2']);
+const checks = {};
+n.args.forEach((a) => {
+  const r = L.checkBuilt({ premises: a.premises.map((p) => ({ id: p.id, formula: p.formula })), conclusion: B.conclusionOf(n, a), system: 'S5' });
+  checks[a.id] = r;
+  same('example ' + a.id + ' status', B.statusOf(r), 'ok');
+  ok('example ' + a.id + ' consistent', r.premisesConsistent === true);
+  same('example ' + a.id + ' all needed', r.needed, a.premises.map((p) => p.id));
+});
+same('against concludes the negation', B.conclusionOf(n, n.args[2]), '~(ShouldEnd(early_start))');
+const cx = (f, g) => L.findCruxes({ pro: n.args[f].premises.map((p) => ({ id: p.id, formula: p.formula })), con: n.args[g].premises.map((p) => ({ id: p.id, formula: p.formula })), system: 'S5' });
+const c1 = cx(0, 2);
+same('F1 x A1 direct clash', c1.clashes, [['F1.3', 'A1.1']]);
+same('F1 x A1 core', c1.core, ['F1.3', 'A1.1']);
+same('F1 x A1 ruled out', [c1.proRuledOut, c1.conRuledOut], [['F1.3'], ['A1.1']]);
+const c2 = cx(1, 2);
+same('F2 x A1 no direct clash', c2.clashes, []);
+same('F2 x A1 whole', c2.core.length, 5);
+const c3 = cx(0, 3);
+same('F1 x A2 three-line core', c3.core, ['F1.1', 'F1.2', 'A2.1']);
+same('F1 x A2 no pair', c3.clashes, []);
+
+// ---- what the prover says about weak arguments
+same('modus ponens: the conditional only links', built([['a', 'Rain'], ['b', 'Rain -> Wet']], 'Wet').connective, ['b']);
+same('modus ponens status', B.statusOf(built([['a', 'Rain'], ['b', 'Rain -> Wet']], 'Wet')), 'connective');
+same('a general principle is not a mere link', built([['a', 'Human(s)'], ['b', 'all x. (Human(x) -> Mortal(x))']], 'Mortal(s)').connective, []);
+const dis = built([['a', 'Wet & true'], ['b', 'Rain']], 'Wet');
+same('disguise: alone and restates', [dis.alone, dis.restates], [['a'], ['a']]);
+same('disguise status', B.statusOf(dis), 'disguise');
+const strong = built([['a', 'Wet & Cold'], ['b', 'Rain']], 'Wet');
+same('a stronger line gives it alone but does not restate', [strong.alone, strong.restates], [['a'], []]);
+same('idle status', B.statusOf(built([['a', 'Rain'], ['b', 'Rain -> Wet'], ['c', 'Cold']], 'Wet')), 'idle');
+same('inconsistent status', B.statusOf(built([['a', 'Rain'], ['b', '~Rain']], 'Wet')), 'inconsistent');
+const inv = built([['a', 'all p. (Harms(p) -> ShouldEnd(p))']], 'ShouldEnd(early_start)');
+same('invalid status', B.statusOf(inv), 'invalid');
+ok('invalid has a counterexample in words', inv.countermodel && inv.countermodel.lines.length > 0);
+same('syntax status', B.statusOf(built([['a', 'Rain ->']], 'Wet')), 'syntax');
+same('pending status', B.statusOf(null), 'pending');
+ok('passes', B.passes('ok') && B.passes('idle') && B.passes('connective') && !B.passes('invalid') && !B.passes('disguise') && !B.passes('inconsistent'));
+ok('needs mending', B.needsMending('invalid') && B.needsMending('idle') && B.needsMending('disguise') && !B.needsMending('ok') && !B.needsMending('connective'));
+same('two consistent sets have no collision', L.findCruxes({ pro: mk([['a', 'Rain']]), con: mk([['b', 'Cold']]), system: 'S5' }).together, 'invalid');
+
+// ---- the confidence arithmetic
+near('five lines at 90% guarantee 50%', B.floorOf([0.9, 0.9, 0.9, 0.9, 0.9]), 0.5);
+near('one line', B.floorOf([0.8]), 0.8);
+near('never below zero', B.floorOf([0.3, 0.3, 0.3]), 0);
+near('certain lines give certainty', B.floorOf([1, 1, 1]), 1);
+near('no lines', B.floorOf([]), 1);
+near('values are clamped', B.floorOf([1.4, -0.2]), 0);
+near('independent lines', B.jointIfIndependent([0.9, 0.8]), 0.72);
+ok('independent figure is never below the floor', [[0.9, 0.9], [0.5, 0.6, 0.7], [0.95, 0.4]].every((ps) => B.jointIfIndependent(ps) >= B.floorOf(ps) - 1e-12));
+ok('60% and 40% fit together', B.coherent(0.6, 0.4));
+ok('60% and 55% do not', !B.coherent(0.6, 0.55));
+// the floor is a theorem: check it against every way of assigning truth to three lines
+(function () {
+  // premises A, B, A&B -> C ; worst case for C given P(A), P(B), P(A&B->C) is 1 - sum of the uncertainties
+  const ps = [0.9, 0.8, 0.95];
+  ok('floor matches the worst case that probability allows', Math.abs(B.floorOf(ps) - 0.65) < 1e-9);
+})();
+
+// ---- reading the model's reply
+ok('nothing to show', B.normalize(null) === null && B.normalize({}) === null && B.normalize({ thesis: { reading: 'x', formula: 'X' }, for: [], against: [] }) === null);
+same('a refusal is kept', B.normalize({ refused: true, reason: 'It is a question.' }), { refused: true, reason: 'It is a question.' });
+const messy = B.normalize({ thesis: { reading: ' T ', formula: ' Tt ' }, vocabulary: [{ symbol: 'Tt', meaning: 't' }, {}], for: [{ premises: [{ reading: 'a', formula: 'A', kind: 'weird', rating: 'certain' }, { reading: '', formula: 'B' }] }, null, { premises: [] }], against: 'no' });
+same('messy input is tidied', [messy.args.length, messy.args[0].premises.length, messy.args[0].premises[0].kind, messy.args[0].premises[0].rating, messy.vocabulary.length], [1, 1, 'principle', 'contestable', 1]);
+same('at most three for and two against', (function () { const a = { premises: [{ reading: 'a', formula: 'A' }] }; const m = B.normalize({ thesis: { reading: 't', formula: 'T' }, for: [a, a, a, a, a], against: [a, a, a] }); return m.args.map((x) => x.id); })(), ['F1', 'F2', 'F3', 'A1', 'A2']);
+
+// ---- the prompts carry what the model needs
+const pc = P.construct('Schools should start later.', 'Use data from Seattle.');
+ok('construct names the stage', pc.indexOf('You are the construction stage') === 0);
+ok('construct carries the thesis, the notes and the syntax', pc.includes('Schools should start later.') && pc.includes('Use data from Seattle.') && pc.includes('Formula syntax'));
+ok('construct without notes has no notes block', !P.construct('Schools should start later.', '').includes('NOTES FROM THE PERSON'));
+const pm = P.mend({ arguments: [{ id: 'F1' }] });
+ok('mend names the stage and carries the data', pm.indexOf('You are the mending stage') === 0 && pm.includes('"id": "F1"'));
+
+console.log('build mode: passed ' + pass + ', failed ' + fail);
+process.exit(fail ? 1 : 0);

@@ -216,6 +216,66 @@ var SEQ_PROMPTS = (function () {
     ].join('\n');
   }
 
-  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, SYNTAX: SYNTAX };
+  // ---- build mode: a thesis in, arguments for and against it out
+  var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ {"reading": "the premise as one clear full sentence", "formula": "the premise in the formula syntax below", "kind": "fact" | "principle" | "value" | "definition", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "objection": "the strongest objection to this premise, in one or two full sentences"} ]}';
+  var BUILD_RULES = [
+    'Rules for every argument:',
+    '1. Do not write a conclusion. The conclusion of every argument for the thesis is the thesis formula. The conclusion of every argument against it is the negation of the thesis formula. A prover will test that the premises entail that conclusion in first-order logic, so they must do so exactly, with no step left out.',
+    '2. Use two to four premises. Every premise must be needed: if any one of them is removed, the conclusion must no longer follow.',
+    '3. The premises of one argument must be consistent with each other.',
+    '4. No premise may restate the thesis or its denial, and no premise may entail the conclusion by itself.',
+    '5. Do not use a premise that only says "if the other premises are true, then the conclusion is true". Reach the conclusion through a general principle that covers more than this one case, written with a quantifier, such as all p. ((Harms(p) & Avoidable(p)) -> ShouldEnd(p)).',
+    '6. Each premise should be easier to accept than the thesis itself. Prefer facts that could be checked and principles that many people hold. Do not invent statistics, studies or quotations.',
+    '7. Use one shared vocabulary for all the arguments on both sides, so that the same idea always has the same symbol. Do not use the modal operators [] and <>. Express "should" with a predicate, such as ShouldEnd(p).',
+    '8. "rating" is how a careful, neutral reader would receive the premise. "objection" is the one a thoughtful opponent would raise.'
+  ].join('\n');
+
+  function construct(thesis, notes) {
+    return [
+      'You are the construction stage of an argument builder. A person gives a thesis. Write formally valid arguments for it and against it, so that the person can see what it costs to accept the thesis and what it costs to reject it. Argue each side as its ablest defenders would. Do not give your own verdict.',
+      '',
+      'THESIS:\n<<<\n' + thesis + '\n>>>',
+      notes ? '\nNOTES FROM THE PERSON, to use or assume where they help:\n<<<\n' + notes + '\n>>>' : '',
+      '',
+      'Reply with one JSON object and nothing else, in this shape:',
+      '{',
+      ' "refused": false,',
+      ' "thesis": {"reading": "the thesis as one clear full sentence", "formula": "the thesis in the formula syntax below", "denial": "the plain denial of the thesis, as one full sentence"},',
+      ' "vocabulary": [ {"symbol": "Harms(p)", "meaning": "practice p harms the people it applies to"} ],',
+      ' "for": [ ARGUMENT, ARGUMENT ],',
+      ' "against": [ ARGUMENT ]',
+      '}',
+      'where each ARGUMENT is ' + ARGUMENT_SHAPE,
+      '',
+      'Write two or three arguments for the thesis and one or two against it. Put the strongest first on each side. Each argument on a side must take a different route. List every symbol you use in "vocabulary".',
+      '',
+      BUILD_RULES,
+      '',
+      'If the text is not a claim that can be argued for, or if arguing for it would mean advocating violence or serious harm to people, reply {"refused": true, "reason": "one full sentence that says why"} and nothing else.',
+      '',
+      SYNTAX
+    ].join('\n');
+  }
+
+  function mend(data) {
+    return [
+      'You are the mending stage of an argument builder. Arguments were written for and against a thesis, and a prover tested them. The arguments listed below did not pass. Rewrite each one so that it passes. Keep its line of thought where you can.',
+      '',
+      'Each entry gives the argument, the formula its premises "must_entail", the "problem" the prover found, and sometimes a "counterexample": a situation in which every premise is true and the conclusion is false.',
+      '',
+      'DATA:',
+      j(data),
+      '',
+      'Reply with one JSON object and nothing else, in this shape:',
+      '{ "vocabulary": [ {"symbol": "...", "meaning": "..."} ], "arguments": [ {"id": "the id from the data", "title": "...", "idea": "...", "premises": [ ... ]} ] }',
+      'Each argument has the same shape as before: ' + ARGUMENT_SHAPE + ', with its "id" added. In "vocabulary" list only symbols that are new.',
+      '',
+      BUILD_RULES,
+      '',
+      SYNTAX
+    ].join('\n');
+  }
+
+  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, construct: construct, mend: mend, SYNTAX: SYNTAX };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_PROMPTS;
