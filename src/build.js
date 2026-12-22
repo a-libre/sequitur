@@ -427,28 +427,36 @@ var SEQ_BUILD = (function () {
       if (B.args.some(function (a) { return !V.checks[a.id]; })) return h + '<p class="sec-lead">The prover is still testing the arguments.</p></section>';
       if (!fs.length || !gs.length) return h + '<p class="sec-lead">This needs at least one passing argument on each side. ' + (!fs.length && !gs.length ? 'Neither side has one.' : !fs.length ? 'The case for has none.' : 'The case against has none.') + '</p></section>';
       h += '<p class="sec-lead">An argument for the thesis and an argument against it cannot both have all their lines true. The prover finds the smallest group of lines that cannot stand together. That group is what the disagreement is about.</p><ul class="over">';
+      var wholes = [], shown = 0;
       fs.forEach(function (f) {
         gs.forEach(function (g) {
-          var key = f.id + '|' + g.id, r = V.crux[key];
+          var key = f.id + '|' + g.id, r = V.crux[key], all = f.premises.length + g.premises.length;
+          // pairs with nothing smaller than the whole to report are gathered into one block at the end
+          if (r && r.together === 'valid' && !r.clashes.length && !(r.core && r.core.length < all)) { wholes.push([f, g, key]); return; }
+          shown++;
           h += '<li class="crux"><div class="step-head">' + chip('muted', cap(argName(f))) + chip('muted', cap(argName(g))) + (r && r.together === 'valid' ? prov('machine') : '') + '</div>';
           if (!r) h += '<p>The prover is comparing these two arguments.</p>';
           else if (r.together !== 'valid') h += '<p>The prover could not show that these two arguments contradict each other, so it has no collision to report here.</p>';
-          else {
-            var all = f.premises.length + g.premises.length;
-            if (r.clashes.length) {
-              r.clashes.forEach(function (pair) {
-                h += '<p class="claim">These two lines contradict each other directly.</p>' + quoteLine(pair[0]) + '<p class="versus">against</p>' + quoteLine(pair[1]);
-              });
-              h += '<p>Nobody can accept both. Whoever is right about ' + (r.clashes.length === 1 ? 'this pair' : 'these pairs') + ' wins this exchange, so this is where the evidence matters most.</p>';
-            } else if (r.core && r.core.length < all) {
-              h += '<p class="claim">These ' + r.core.length + ' lines cannot all be true.</p>' + r.core.map(quoteLine).join('') + '<p>No two of them contradict each other directly, but together they do. Anyone who accepts all but one of them has to reject the last.</p>';
-            } else {
-              h += '<p class="claim">These two arguments collide only as wholes.</p><p>Each one, taken complete, rules the other out. No smaller group of their lines is contradictory. To reject one of them you have to give up at least one of its lines, and logic does not say which.</p>';
-            }
+          else if (r.clashes.length) {
+            r.clashes.forEach(function (pair) {
+              h += '<p class="claim">These two lines contradict each other directly.</p>' + quoteLine(pair[0]) + '<p class="versus">against</p>' + quoteLine(pair[1]);
+            });
+            h += '<p>Nobody can accept both. Whoever is right about ' + (r.clashes.length === 1 ? 'this pair' : 'these pairs') + ' wins this exchange, so this is where the evidence matters most.</p>';
+          } else {
+            h += '<p class="claim">These ' + r.core.length + ' lines cannot all be true.</p>' + r.core.map(quoteLine).join('') + '<p>No two of them contradict each other directly, but together they do. Anyone who accepts all but one of them has to reject the last.</p>';
           }
           h += '<p class="coh" data-coh="' + key + '">' + cohHtml(f, g) + '</p></li>';
         });
       });
+      if (wholes.length) {
+        var one = wholes.length === 1;
+        h += '<li class="crux"><div class="step-head">' + prov('machine') + '</div><p class="claim">' + (one ? (shown ? 'One other pair of arguments collides only as a whole.' : 'These two arguments collide only as wholes.') : (shown ? 'The other ' + wholes.length + ' pairs of arguments collide only as wholes.' : 'These arguments collide only as wholes.')) + '</p>' +
+          '<p>In ' + (one ? 'this pair' : 'each of these pairs') + ', each argument, taken complete, rules the other out. No smaller group of their lines is contradictory. To reject one of them you have to give up at least one of its lines, and logic does not say which.</p>';
+        wholes.forEach(function (w) {
+          h += '<div class="pair"><div class="step-head">' + chip('muted', cap(argName(w[0]))) + chip('muted', cap(argName(w[1]))) + '</div><p class="coh" data-coh="' + w[2] + '">' + cohHtml(w[0], w[1]) + '</p></div>';
+        });
+        h += '</li>';
+      }
       return h + '</ul></section>';
     }
     function cohHtml(f, g) {

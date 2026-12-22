@@ -190,8 +190,8 @@ with sync_playwright() as pw:
     s.build_mode()
     st = s.snap()
     s.expect(st, mode='build', source='example', checkShown=False, buildShown=True, fileShown=False, runLabel='Build the arguments',
-             sheets=[OK] * 4, sliders=11, cruxBlocks=4, tabs=['Later school start*'], thesis=THESIS, calls=[],
-             cruxes=['These two lines contradict each other directly.', 'These 3 lines cannot all be true.', 'These two arguments collide only as wholes.', 'These two arguments collide only as wholes.'])
+             sheets=[OK] * 4, sliders=11, cruxBlocks=3, tabs=['Later school start*'], thesis=THESIS, calls=[],
+             cruxes=['These two lines contradict each other directly.', 'These 3 lines cannot all be true.', 'The other 2 pairs of arguments collide only as wholes.'])
     floor = lambda: s.page.evaluate("() => document.querySelector('[data-floor=\"F1\"]').textContent")
     coh = lambda: s.page.evaluate("() => document.querySelector('[data-coh=\"F1|A1\"]').textContent")
     check('A / starting floor comes from the ratings', 'at least 15%' in floor(), floor())
@@ -213,7 +213,7 @@ with sync_playwright() as pw:
     s.start(THESIS, notes='Use what is known about teenagers and sleep.')
     st = s.settle()
     s.expect(st, source='live', error=None, sheets=[OK] * 4, stages=['write:done', 'test:done', 'mend:skip', 'cross:done'], calls=['construct:complex'],
-             saved=True, tabs=['Later school start', 'Your last build*'], cruxBlocks=4, progressTitle=None)
+             saved=True, tabs=['Later school start', 'Your last build*'], cruxBlocks=3, progressTitle=None)
     check('B / the banner says what wrote it', st['banner'].startswith('Built for your thesis') and 'thorough setting' in st['banner'], st['banner'])
     prompt = s.page.evaluate("() => window.__mockLog[0].prompt")
     check('B / the prompt carries the thesis and the notes', THESIS in prompt and 'Use what is known about teenagers and sleep.' in prompt)
