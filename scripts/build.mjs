@@ -44,6 +44,8 @@ writeFileSync(join(out, 'worker.js'), worker);
 const pdfjs = join(root, 'node_modules', 'pdfjs-dist', 'build');
 if (!existsSync(join(pdfjs, 'pdf.min.js'))) throw new Error('pdfjs-dist is not installed: run npm install first');
 for (const f of ['pdf.min.js', 'pdf.worker.min.js']) cpSync(join(pdfjs, f), join(out, 'vendor', 'pdfjs', f));
+// pdf.js is Apache-2.0: its licence travels with the copy this site serves
+cpSync(join(root, 'node_modules', 'pdfjs-dist', 'LICENSE'), join(out, 'vendor', 'pdfjs', 'LICENSE'));
 const attrs = ' data-mode="site" data-worker="/worker.js?v=' + hash(worker) + '" data-pdfjs="/vendor/pdfjs/"';
 writeFileSync(join(out, 'index.html'), page.replace('<!--HTML_ATTRS-->', attrs).replace('<!--SCRIPTS-->', () => tags.join('\n')));
 writeFileSync(join(out, 'robots.txt'), 'User-agent: *\nAllow: /\nDisallow: /api/\n');

@@ -110,7 +110,7 @@ class Session:
 
     def start(self, text, depth='thorough'):
         self.page.fill('#src', text)
-        self.page.select_option('#depth', depth)
+        self.page.click('#depth-wrap [data-depth="%s"]' % depth)
         self.page.click('#run')
 
     def settle(self):

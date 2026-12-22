@@ -260,7 +260,7 @@ console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return 
     c0 = s.key_calls[0]
     check('C / the call is a direct browser call with the key', c0['key'] == KEY and c0['browser'] == 'true' and c0['version'] == '2023-06-01' and c0['model'] == 'claude-sonnet-5-5'
           and c0['url'] == 'https://api.anthropic.com/v1/messages' and c0['max_tokens'] == 16000, c0)
-    s.page.select_option('#depth', 'quick')
+    s.page.click('#depth-wrap [data-depth="quick"]')
     check('C / the quicker setting names the smaller model', 'Claude Haiku 5.5' in s.snap()['viaText'])
     s.page.click('#key-forget')
     s.page.wait_for_timeout(300)
