@@ -229,12 +229,12 @@ with sync_playwright() as pw:
     s.expect(s.snap(), source='example', tabs=['Later school start*', 'Your last build'])
     s.close()
 
-    # C. the prover rejects a first draft; the model rewrites it; a line that does no work is marked
+    # C. the prover rejects a first draft; the model rewrites it; a line that still does no work after two rewrites is marked
     s = Page(pw, 'C mend', ARTIFACT, cfg={'construct': [{'json': broken()}], 'mend': [{'json': FIX}]})
     s.build_mode()
     s.start(THESIS, depth='quick')
     st = s.settle()
-    s.expect(st, error=None, stages=['write:done', 'test:done', 'mend:done', 'cross:done'], calls=['construct:default', 'mend:default'],
+    s.expect(st, error=None, stages=['write:done', 'test:done', 'mend:done', 'cross:done'], calls=['construct:default', 'mend:default', 'mend:default'],
              sheets=[OK, OK, 'Valid, but a line does no work', OK], tags=['does no work'])
     mend = s.page.evaluate("() => window.__mockLog[1].prompt")
     check('C / the rewrite is told what failed', '"id": "F1"' in mend and '"id": "A1"' in mend and 'counterexample' in mend and 'do no work' in mend and '"must_entail": "ShouldEnd(early_start)"' in mend, mend[:300])
@@ -305,7 +305,7 @@ with sync_playwright() as pw:
     st = s.settle()
     s.expect(st, error=None, sheets=[OK, OK, 'Valid, but a line does no work', OK], stages=['write:done', 'test:done', 'mend:done', 'cross:done'])
     check('H / the banner names the model', 'written by Test Model 7' in st['banner'], st['banner'])
-    check('H / the page sent two calls with the site header', [a['stage'] for a in s.asked] == ['construct', 'mend'] and all(a['header'] == '1' for a in s.asked), s.asked)
+    check('H / the page sent its calls with the site header', [a['stage'] for a in s.asked] == ['construct', 'mend', 'mend'] and all(a['header'] == '1' for a in s.asked), [a['stage'] for a in s.asked])
     check('H / the first call carries only the thesis and the notes', s.asked[0]['args'] == [THESIS, 'Keep it short.'], s.asked[0]['args'])
     recorded = json.dumps([{'stage': a['stage'], 'args': a['args'], 'retry': a['retry']} for a in s.asked])
     out = subprocess.run(['node', '-e', """
@@ -315,7 +315,7 @@ const calls = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return o.prompt ? o.prompt.slice(0, 30) : o.code; })));
 """], input=recorded, capture_output=True, text=True, cwd=ROOT)
     built = json.loads(out.stdout or '[]')
-    check('H / the real route accepts both calls', built == ['You are the construction stage', 'You are the mending stage of a'], built or out.stderr[-300:])
+    check('H / the real route accepts every call', built == ['You are the construction stage', 'You are the mending stage of a', 'You are the mending stage of a'], built or out.stderr[-300:])
     s.close()
 
 print('\n' + ('ALL PASSED' if not fails else 'FAILED: ' + ', '.join(fails)))

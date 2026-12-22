@@ -38,6 +38,7 @@ var SEQ_BUILD = (function () {
     if (raw.refused === true) return { refused: true, reason: s(raw.reason) || 'The thesis cannot be argued for as it stands.' };
     var t = raw.thesis || {};
     var thesis = { reading: s(t.reading), formula: clean(t.formula), denial: s(t.denial) };
+    if (/^[~(\[]/.test(thesis.denial) || thesis.denial.indexOf(' ') < 0) thesis.denial = '';   // a formula is not a sentence
     if (!thesis.reading || !thesis.formula) return null;
     var out = { thesis: thesis, vocabulary: normVocab(raw.vocabulary), args: [] };
     out.args = normArgs(raw['for'], 'for', 3, clean).concat(normArgs(raw.against, 'against', 2, clean));
@@ -157,7 +158,7 @@ var SEQ_BUILD = (function () {
     var STAGES = [
       { k: 'write', label: 'Write arguments for and against', whoFn: function () { return who(); } },
       { k: 'test', label: 'Test each argument with the prover', whoFn: function () { return 'this page'; } },
-      { k: 'mend', label: 'Rewrite the arguments that failed', whoFn: function () { return who() + ', tested again by this page'; } },
+      { k: 'mend', label: 'Rewrite the arguments that failed, up to twice', whoFn: function () { return who() + ', tested again by this page'; } },
       { k: 'cross', label: 'Find where the two sides collide', whoFn: function () { return 'this page'; } }
     ];
     function setStage(k, state, note) {
@@ -238,18 +239,25 @@ var SEQ_BUILD = (function () {
         render();
         if (!failing.length) { setStage('mend', 'skip', 'Not needed.'); return null; }
         setStage('mend', 'run');
-        return core.ask('mend', [mendData(failing)], { tier: tier }).then(function (raw) {
-          alive();
-          var changed = applyMend(raw, failing);
-          B.mended = true;
-          return checkAll(changed).then(function () {
-            var still = B.args.filter(function (a) { return needsMending(statusOf(V.checks[a.id])); }).length;
-            setStage('mend', 'done', still ? plural(still, 'argument', 'arguments') + ' still did not pass, and ' + (still === 1 ? 'is' : 'are') + ' shown as failed.' : 'The rewritten arguments passed.');
+        // the model gets two chances to rewrite what the prover rejected
+        var round = function (n, todo) {
+          return core.ask('mend', [mendData(todo)], { tier: tier }).then(function (raw) {
+            alive();
+            var changed = applyMend(raw, todo);
+            B.mended = true;
+            return checkAll(changed).then(function () {
+              alive();
+              var still = B.args.filter(function (a) { return needsMending(statusOf(V.checks[a.id])); });
+              render();
+              if (still.length && n < 2) return round(n + 1, still);
+              setStage('mend', 'done', still.length ? plural(still.length, 'argument', 'arguments') + ' still did not pass, and ' + (still.length === 1 ? 'is' : 'are') + ' shown as failed.' : 'The rewritten arguments passed.');
+            });
           });
-        }, function (e) {
+        };
+        return round(1, failing).catch(function (e) {
           if (core.isCancel(e) || (e && e.code === 'cancelled')) throw e;
-          // the first drafts stand, with their failures shown
-          setStage('mend', 'fail', 'The rewrite did not finish. The first versions are shown with their results.');
+          // the drafts stand, with their failures shown
+          setStage('mend', 'fail', 'The rewrite did not finish. The arguments are shown with their results.');
         });
       }).then(function () {
         alive();
