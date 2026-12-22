@@ -217,14 +217,14 @@ var SEQ_PROMPTS = (function () {
   }
 
   // ---- build mode: a thesis in, arguments for and against it out
-  var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ {"reading": "the premise as one clear full sentence", "formula": "the premise in the formula syntax below", "kind": "fact" | "principle" | "value" | "definition", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "objection": "the strongest objection to this premise, in one or two full sentences"} ]}';
+  var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ {"reading": "the premise as one clear full sentence", "short": "the same premise in at most ten plain words", "formula": "the premise in the formula syntax below", "kind": "fact" | "principle" | "value" | "definition", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "objection": "the strongest objection to this premise, in one or two full sentences"} ]}';
   var BUILD_RULES = [
     'How to write arguments that the prover will accept:',
     '- First choose the form of the thesis formula. If the thesis is about one thing (a policy, an act, a claim), use one predicate applied to one named thing, such as ShouldBuild(tram_line). If it is about all things of a kind, use a general statement, such as all x. (Lie(x) -> Wrong(x)). If it says that something of a kind exists or sometimes happens, use some x. (...), such as some x. (Lie(x) & Right(x)). Do not turn a general thesis into a claim about one example.',
     '- An argument needs particular facts and general principles. A particular fact states a property of a named thing, such as CutsTraffic(tram_line). A general principle is written with a quantifier, such as all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a)).',
     '- A general principle says nothing about a named thing until another premise states that the thing has the property in the principle\'s "if" part. So for every condition in a principle, a premise must state that condition of the named thing, or another principle must lead to it. Principles alone, with no particular fact, prove nothing about a named thing. This is the most common mistake.',
     '- A principle must be general in substance. Its variable must appear in its "if" part, and it must not mention the named thing. all a. (Popular(tram_line) -> ShouldBuild(a)) is not a principle.',
-    '- Prefer arguments that pass through an intermediate idea, with two principles in a chain, such as: a fact, then all a. (CutsTraffic(a) -> ImprovesHealth(a)), then all a. (ImprovesHealth(a) -> ShouldBuild(a)). At least one argument on each side should have this depth.',
+    '- Take the shortest honest route to the conclusion. Use the fewest premises that make a valid argument whose lines are true. That is usually one or two facts and one principle. Add a further fact or an intermediate step only when the principle would be false without it. Do not pad an argument with steps that only rename an idea.',
     '- An argument against the thesis must end in the negation of the thesis formula. For a thesis ShouldBuild(tram_line), two shapes do this: a fact ~Affordable(tram_line) with a principle all a. (ShouldBuild(a) -> Affordable(a)); or a fact TooCostly(tram_line) with a principle all a. (TooCostly(a) -> ~ShouldBuild(a)). For a general thesis all x. (Lie(x) -> Wrong(x)), the negation is some x. (Lie(x) & ~Wrong(x)), so the argument needs a named counterexample: Lie(white_lie), a fact about it, and a principle that makes it not wrong.',
     '- Make the two sides meet. The first argument against must attack the first argument for directly: one of its premises must be the plain denial of the premise of that argument which is most open to doubt, using the same symbol with ~ in front. This lets the reader see exactly where the two sides disagree.',
     '- Keep formulas simple. Use "some x." only where the thesis or its negation needs it. Use at most two variables in a formula.',
@@ -232,19 +232,23 @@ var SEQ_PROMPTS = (function () {
     '',
     'An example of the right shape, for the thesis "The city should build the tram line":',
     ' thesis formula: ShouldBuild(tram_line)',
-    ' first argument for: CutsTraffic(tram_line) ; all a. (CutsTraffic(a) -> ImprovesHealth(a)) ; Affordable(tram_line) ; all a. ((ImprovesHealth(a) & Affordable(a)) -> ShouldBuild(a))',
+    ' first argument for: CutsTraffic(tram_line) ; Affordable(tram_line) ; all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a))',
     ' first argument against: ~Affordable(tram_line) ; all a. (ShouldBuild(a) -> Affordable(a))',
     'Do not reuse this example\'s content. Use its shape.',
     '',
     'Rules for every argument:',
     '1. Do not write a conclusion. The conclusion of every argument for the thesis is the thesis formula. The conclusion of every argument against it is the negation of the thesis formula. A prover will test that the premises entail that conclusion in first-order logic, so they must do so exactly, with no step left out.',
-    '2. Use two to four premises. Every premise must be needed: if any one of them is removed, the conclusion must no longer follow.',
+    '2. Use two or three premises where you can, and never more than four. Every premise must be needed: if any one of them is removed, the conclusion must no longer follow.',
     '3. The premises of one argument must be consistent with each other.',
     '4. No premise may restate the thesis or its denial, and no premise may entail the conclusion by itself.',
     '5. Do not use a premise that only says "if the other premises are true, then the conclusion is true". Reach the conclusion through general principles that cover more than this one case.',
     '6. Each premise should be easier to accept than the thesis itself. Prefer facts that could be checked and principles that many people hold. Do not invent statistics, studies or quotations.',
     '7. Use one shared vocabulary for all the arguments on both sides, so that the same idea always has the same symbol. Do not use the modal operators [] and <>. Express "should" with a predicate.',
-    '8. "reading" is a plain sentence that says exactly what the formula says, no more and no less. "rating" is how a careful, neutral reader would receive the premise: a sweeping principle with obvious exceptions is "doubtful". "objection" is the one a thoughtful opponent would raise.'
+    '8. "reading" is a plain sentence that says exactly what the formula says, no more and no less. "rating" is how a careful, neutral reader would receive the premise: a sweeping principle with obvious exceptions is "doubtful". "objection" is the one a thoughtful opponent would raise.',
+    '9. A referee will attack every principle by looking for a counterexample: an ordinary case that meets the "if" part and plainly does not meet the "then" part. Test each principle that way yourself before you write it. If you find such a case, add to the "if" part the condition that separates it from the named thing, and state that condition of the named thing as a further fact. A narrow principle that is true is worth more than a sweeping one that is false.',
+    '10. The "then" part of a principle must not be stronger than its "if" part supports. Do not go from possible or plausible to actual, from a risk to a certainty, from some to all, or from one benefit to "should be done". A benefit supports "should" only together with conditions such as that the benefits outweigh the costs and that no better alternative exists. State those conditions as premises, so that the reader can see them and doubt them.',
+    '11. A predicate names one plain property, such as Costly(a) or ReducesEmissions(a). Do not pack a whole claim, a cause and its effect, or the thesis itself into one predicate name.',
+    '12. The dispute belongs in the facts. In a good argument the principles are hard to deny, and the lines a critic would attack are particular claims about the named thing that evidence could settle.'
   ].join('\n');
 
   function construct(thesis, notes) {
@@ -260,11 +264,11 @@ var SEQ_PROMPTS = (function () {
       ' "thesis": {"reading": "the thesis as one clear full sentence", "formula": "the thesis in the formula syntax below", "denial": "the denial of the thesis as one full sentence in plain words, not a formula"},',
       ' "vocabulary": [ {"symbol": "Harms(p)", "meaning": "practice p harms the people it applies to"} ],',
       ' "for": [ ARGUMENT, ARGUMENT ],',
-      ' "against": [ ARGUMENT ]',
+      ' "against": [ ARGUMENT, ARGUMENT ]',
       '}',
       'where each ARGUMENT is ' + ARGUMENT_SHAPE,
       '',
-      'Write two or three arguments for the thesis and one or two against it. Put the strongest first on each side. Each argument on a side must take a different route. List every symbol you use in "vocabulary".',
+      'Write the two strongest arguments for the thesis and the two strongest against it. Put the stronger one first on each side. The two arguments on a side must take different routes. Two good arguments are better than three weak ones, so do not add a third. List every symbol you use in "vocabulary".',
       '',
       BUILD_RULES,
       '',
@@ -276,9 +280,11 @@ var SEQ_PROMPTS = (function () {
 
   function mend(data) {
     return [
-      'You are the mending stage of an argument builder. Arguments were written for and against a thesis, and a prover tested them. The arguments listed below did not pass. Rewrite each one so that it passes. Keep its line of thought where you can.',
+      'You are the mending stage of an argument builder. Arguments were written for and against a thesis. A prover tested whether each one is valid, and a referee then looked for false lines. The arguments listed below did not pass. Rewrite each one so that it passes both tests. Keep its line of thought where you can.',
       '',
-      'Each entry gives the argument, the formula its premises "must_entail", the "problem" the prover found, and sometimes a "counterexample": a situation in which every premise is true and the conclusion is false. Read the counterexample closely. If it says that nothing has some property, then no premise states that property of the named thing, and that particular fact is what the argument is missing.',
+      'Each entry gives the argument, the formula its premises "must_entail", and the "problem".',
+      'If the prover found the problem, the entry may have a "counterexample": a situation in which every premise is true and the conclusion is false. Read it closely. If it says that nothing has some property, then no premise states that property of the named thing, and that particular fact is what the argument is missing.',
+      'If the referee found the problem, the argument is valid but one of its lines is false or has a clear counterexample. Rewording the line is not a repair. Narrow the principle: add to its "if" part the condition that rules the counterexample out, and add a premise that states that condition of the named thing. If no honest repair exists, write a different argument for the same side. The rewritten argument must still entail "must_entail" exactly.',
       '',
       'DATA:',
       j(data),
@@ -293,6 +299,31 @@ var SEQ_PROMPTS = (function () {
     ].join('\n');
   }
 
-  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, construct: construct, mend: mend, SYNTAX: SYNTAX };
+  function referee(data) {
+    return [
+      'You are the referee stage of an argument builder. Another writer produced the arguments below, for and against a thesis. A prover has confirmed that each one is formally valid, so validity is not your concern. Your concern is whether each line is true, because a valid argument with a false line proves nothing. You did not write these arguments and you gain nothing if they survive. Be hard to convince, and be equally hard on both sides.',
+      '',
+      'DATA:',
+      j(data),
+      '',
+      'Examine every line of every argument.',
+      '- For a general principle (a line about anything or everything of some kind): look for a counterexample. A counterexample is a real, familiar case that meets the "if" part and plainly does not meet the "then" part. Try at least three different ordinary cases before you decide that there is none. Example: "If catastrophic risks from a system are plausible, then that system poses an existential threat" fails, because catastrophic risks from a chemical plant are plausible and a chemical plant is not an existential threat.',
+      '- Suspect any principle whose "then" part is stronger than its "if" part: from possible or plausible to actual, from a risk to a certainty, from some to all, from correlation to cause, or from one benefit to "should be done" with no word about costs or alternatives. Such principles nearly always have counterexamples.',
+      '- For a particular fact: ask whether informed people accept it. Say so if it is false, if it is widely disputed, or if it is only the conclusion of its argument in other words.',
+      '- Judge the plain sentence as it is written. Do not repair it in your head.',
+      '',
+      'Give each line a verdict:',
+      ' "fails": the line is false, or it has a clear counterexample that an ordinary reader would accept at once, or it assumes the conclusion.',
+      ' "contestable": informed people disagree about it, but nothing knocks it down outright.',
+      ' "holds": few informed people would dispute it.',
+      'Give each line a rating as well: "uncontroversial", "plausible", "contestable" or "doubtful". A line that fails is "doubtful". Do not be generous. The writer already was.',
+      '',
+      'Reply with one JSON object and nothing else, in this shape:',
+      '{ "lines": [ {"id": "F1.2", "verdict": "fails" | "contestable" | "holds", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "counterexample": "the counterexample as one full sentence, or an empty string if you found none", "objection": "the strongest objection to this line, in one or two full sentences", "repair": "only for a line that fails: one full sentence on how to narrow or replace it so that it survives; otherwise an empty string"} ] }',
+      'Include every line id from the data exactly once.'
+    ].join('\n');
+  }
+
+  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, construct: construct, mend: mend, referee: referee, SYNTAX: SYNTAX };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_PROMPTS;

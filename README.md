@@ -2,7 +2,11 @@
 
 Live site: [sequitur.fyi](https://sequitur.fyi)
 
-An argument checker. Paste a paper, an essay or a post, and Sequitur
+A logic engine for arguments. It does two things.
+
+## Checking an argument
+
+Paste a paper, an essay or a post, and Sequitur
 
 1. maps the argument,
 2. writes each inference in formal logic,
@@ -12,6 +16,22 @@ An argument checker. Paste a paper, an essay or a post, and Sequitur
 6. judges the steps that no logic can certify.
 
 Every finding is labelled as machine-checked or judged.
+
+## Building an argument
+
+Give Sequitur a thesis, with notes if you have any, and it
+
+1. writes two or three arguments for the thesis and one or two against it, in first-order logic with one shared vocabulary,
+2. has the prover test each one: the premises must entail the conclusion, every premise must be needed, the premises must be consistent, and no premise may restate the conclusion or merely link the others to it,
+3. sends the arguments that fail back to be rewritten, at most twice, and shows a failure as a failure if it remains,
+4. finds where the two sides collide: the smallest group of lines from an argument for and an argument against that cannot all be true, and
+5. does the confidence arithmetic: you set your confidence in each line, and the page gives the least confidence that logic lets you have in the conclusion.
+
+The conclusion of each argument is fixed by the code, not by the model. An argument for the thesis must prove the thesis formula, and an argument against it must prove its negation.
+
+A valid argument shows what a thesis costs. It does not show that the thesis is true. The prover checks the formulas. Whether each line is true, and whether each formula says what its sentence says, are judgments, and the page labels them as such.
+
+The confidence floor is `max(0, 1 - sum of (1 - p))` over the lines of an argument. It holds whatever the dependence between the lines. The page also shows the product of the confidences, which is the floor if the lines are independent. If the floors of an argument for and an argument against add up to more than 100%, the page says that the confidences contradict each other.
 
 ## Two forms of one page
 
@@ -31,9 +51,10 @@ The page decides which mode it is in when it loads. If Claude's artifact runtime
 | `src/engine.js` | Parser, prover, model finder and modal logics. No dependencies. |
 | `src/stats.js` | Recomputation of reported statistics. |
 | `src/prompts.js` | The prompt for each stage. The browser and the server share this file. |
-| `src/examples.js` | Three worked examples, analysed in advance. |
+| `src/examples.js` | Three worked checks and one worked build, analysed in advance. |
+| `src/build.js` | The build mode: the run, the collisions, the confidence arithmetic and its report. |
 | `src/app.js`, `src/page.html` | The pipeline and the page. |
-| `api/ask.js` | Runs one stage of a free check through Vercel AI Gateway. The prompt is built on the server. |
+| `api/ask.js` | Runs one stage of a free check or a free build through Vercel AI Gateway. The prompt is built on the server. |
 | `api/read.js` | Fetches a page that a visitor links to, and returns its text. |
 | `api/status.js` | Says whether free checks are on, and which model reads them. |
 | `server/` | The gateway call, the request guards, the network guard and the text extraction. |
@@ -50,7 +71,7 @@ The settings live in `sequitur.config.json`, so changing one is a commit. An env
 | `maxChars` | `SEQ_MAX_CHARS` | The longest text a free check reads. |
 | `maxOutput` | `SEQ_MAX_OUTPUT` | The most tokens one answer may use. |
 | `artifactUrl` | `SEQ_ARTIFACT_URL` | The address of Sequitur inside Claude. The site offers it as an alternative when it is set. |
-| `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six. The default is 60. |
+| `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six, and one build makes one to three. The default is 60. |
 | `allowModels` | `SEQ_ALLOW_MODELS` | Extra models that a request may name. This is honoured on preview deployments only, and is used for model tests. |
 
 ## Choosing the model
@@ -98,12 +119,13 @@ A visitor can enter an Anthropic API key. The key is sent from the browser strai
 ```
 npm install
 node scripts/build.mjs
-npm test                       # engine, statistics and server
-python3 tests/test_pipeline.py # the Claude form, with scripted answers
-python3 tests/test_hosted.py   # the hosted form, with scripted answers
+npm test                        # engine, statistics, build mode and server
+python3 tests/test_pipeline.py  # checking, in the Claude form, with scripted answers
+python3 tests/test_hosted.py    # checking, in the hosted form, with scripted answers
+python3 tests/test_buildmode.py # building, in both forms, with scripted answers
 ```
 
-The two browser suites need Python with Playwright, and Chrome at `/usr/bin/google-chrome`.
+The three browser suites need Python with Playwright, and Chrome at `/usr/bin/google-chrome`.
 
 ## License
 

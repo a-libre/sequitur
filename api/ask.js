@@ -18,9 +18,11 @@ var STAGES = {
   fix: ['data'],
   repair: ['text', 'data', 'attempt'],
   appraise: ['text', 'data'],
-  // build mode: a thesis and optional notes in, then one rewrite of the arguments the prover rejected
+  // build mode: a thesis and optional notes in, a rewrite of the arguments that failed a test,
+  // and a second reading that looks for false lines
   construct: ['thesis', 'notes'],
-  mend: ['data']
+  mend: ['data'],
+  referee: ['data']
 };
 
 var allow = guard.limiter(gateway.config().rateMax, 10 * 60 * 1000);
