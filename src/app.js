@@ -1673,6 +1673,7 @@
     var wanted = null;
     try { wanted = location.hash === '#build' ? 'build' : location.hash === '#check' ? 'check' : localStorage.getItem(MODE_KEY); } catch (e) { /* storage is optional */ }
     if (BUILD && wanted === 'build') setMode('build');
+    document.documentElement.setAttribute('data-ready', '1');
   }
   var hot = window.claude && window.claude.hot;
   try { if (hot && hot.snapshot) hot.snapshot(function () { return { text: $('#src').value.slice(0, 200000), depth: depth() }; }); } catch (e) { /* optional */ }

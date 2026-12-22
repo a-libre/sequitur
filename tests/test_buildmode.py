@@ -53,6 +53,20 @@ server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 BASE = 'http://127.0.0.1:%d' % server.server_address[1]
 
+
+class DistHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves the Claude form over http, because a browser does not keep storage reliably for a page opened from a file."""
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=os.path.join(ROOT, 'dist'), **kw)
+
+    def log_message(self, *a):
+        pass
+
+
+dist_server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), DistHandler)
+threading.Thread(target=dist_server.serve_forever, daemon=True).start()
+ARTIFACT = 'http://127.0.0.1:%d/artifact.html' % dist_server.server_address[1]
+
 MOCK = r"""
 (() => {
   const cfg = __CFG__;
@@ -134,6 +148,7 @@ class Page:
         if hosted is not None:
             self.ctx.route('**/*', self.route)
         self.page.goto(url)
+        self.page.wait_for_function("() => document.documentElement.getAttribute('data-ready') === '1'", timeout=30000)
         self.page.wait_for_timeout(700)
         print('\n== ' + name)
 
@@ -177,6 +192,12 @@ class Page:
         self.page.wait_for_function("() => !window.__sequitur.state.running", timeout=90000)
         self.page.wait_for_timeout(900)
         return self.snap()
+
+    def reload(self):
+        """Reloads and waits until the page has started, however long its fonts take to answer."""
+        self.page.reload()
+        self.page.wait_for_function("() => document.documentElement.getAttribute('data-ready') === '1'", timeout=30000)
+        self.page.wait_for_timeout(1500)
 
     def snap(self):
         return self.page.evaluate(SNAP)
@@ -254,8 +275,7 @@ with sync_playwright() as pw:
     prompt = s.page.evaluate("() => window.__mockLog[0].prompt")
     check('B / the prompt carries the thesis and the notes', THESIS in prompt and 'Use what is known about teenagers and sleep.' in prompt)
     s.page.evaluate("""() => { const el = document.querySelector('[data-conf="F2.3"]'); el.value = 90; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }""")
-    s.page.reload()
-    s.page.wait_for_timeout(1800)
+    s.reload()
     check('B / the page reopens in the mode it was left in', s.page.evaluate("() => document.querySelector('main').dataset.mode") == 'build')
     st = s.snap()
     s.expect(st, source='live', sheets=[OK] * 4, tabs=['Later school start', 'Your last build*'])
@@ -358,8 +378,7 @@ with sync_playwright() as pw:
     check('I / the rewrite is told what the referee found', 'the referee rejected it' in log[2] and CAR in log[2] and 'Suggested repair' in log[2] and '"id": "F1"' in log[2] and '"id": "A1"' not in log[2], log[2][-900:])
     check('I / only the rewritten argument is read again', '"id": "F1.1"' in log[3] and '"id": "A1.1"' not in log[3] and '"id": "F2.1"' not in log[3])
     check('I / every line starts at the confidence of its new rating', s.page.evaluate("() => document.querySelector('[data-conf=\"A1.1\"]').value") == '60')
-    s.page.reload()
-    s.page.wait_for_timeout(900)
+    s.reload()
     s.expect(s.snap(), source='live', sheets=[OK] * 4, setApart=0)
     s.close()
 
@@ -370,13 +389,13 @@ with sync_playwright() as pw:
     st = s.settle()
     s.expect(st, error=None, sheets=[OK] * 4, setApart=1, counters=1, fold=['1 argument that did not survive the challenge'], cruxBlocks=1,
              stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'], calls=['construct:complex', 'referee:complex', 'mend:complex', 'referee:complex', 'support:complex'])
-    check('J / the argument that stands comes first, and the other is folded away', st['titles'][:2] == [EX['for'][1]['title'], 'A harm that a school can avoid'], st['titles'])
-    check('J / the tally counts it apart', '1 argument for the thesis and 2 against it passed the prover and survived' in st['tally'] and '1 argument is valid but rests on a line with a clear counterexample' in st['tally'], st['tally'])
-    check('J / the line that fell starts at 35%', s.page.evaluate("() => document.querySelector('[data-conf=\"F1.3\"]').value") == '35')
+    check('J / the argument that stands comes first, and the first version of the other is folded away', st['titles'][:2] == [EX['for'][1]['title'], EX['for'][0]['title']], st['titles'])
+    check('J / the banner does not claim a rewrite', 'second reading found' not in st['banner'], st['banner'])
+    check('J / the tally counts it apart', '1 argument for the thesis and 2 against it passed the prover and survived' in st['tally'] and '1 argument is valid but rests on a line that the second reading rejected' in st['tally'], st['tally'])
+    check('J / the line that fell starts at 35%', s.page.evaluate("() => document.querySelector('[data-conf=\"F1.2\"]').value") == '35')
     md = s.page.evaluate("() => window.__sequitur.build().markdown()")
-    check('J / the export marks the argument and its counterexample', 'Set apart: a line of this argument has a clear counterexample.' in md and 'Does not survive. Counterexample: ' + CAR in md, md[:400])
-    s.page.reload()
-    s.page.wait_for_timeout(900)
+    check('J / the export marks the argument and its counterexample', 'A line of this argument did not survive the second reading.' in md and 'Does not survive. Counterexample: ' + CAR in md, md[:400])
+    s.reload()
     s.expect(s.snap(), source='live', setApart=1, cruxBlocks=1)
     s.close()
 
@@ -405,9 +424,10 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS)
     st = s.settle()
-    s.expect(st, error=None, setApart=2, fold=[], cruxBlocks=0, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'])
+    s.expect(st, error=None, setApart=2, fold=[], cruxBlocks=3, sheets=[OK] * 4, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'])
     check('M / the side says that nothing survived', any(l.startswith('No argument on this side survived the challenge.') for l in st['lead']), st['lead'])
-    check('M / the collisions say what is missing', any('The case against has none.' in l for l in st['lead']), st['lead'])
+    check('M / the report uses those arguments all the same', any('The report uses these all the same' in l for l in st['lead']) and '2 arguments are valid but rest on a line that the second reading rejected' in st['tally'], st['tally'])
+    check('M / a line that fell gets nothing built under it', '"id": "A1.1"' not in s.page.evaluate("() => window.__mockLog.filter(l => l.stage === 'support')[0].prompt") and '"id": "A1.2"' in s.page.evaluate("() => window.__mockLog.filter(l => l.stage === 'support')[0].prompt"))
     s.close()
 
     # N. the summary view is what a visitor sees first, and it leads into the full detail
@@ -428,13 +448,12 @@ with sync_playwright() as pw:
     s.start(THESIS)
     s.settle()
     d = s.page.evaluate(DG)
-    check('N / an argument that fell comes last on its side and says why', d['cards'][1] == 'A harm that a school can avoid | Valid, but a line falls | gone' and d['counters'] == [CAR] and 'falls' in d['flags'], d)
+    check('N / an argument that fell comes last on its side and says why', d['cards'][1] == EX['for'][0]['title'] + ' | Valid, but a line falls | gone' and d['counters'] == [CAR] and 'falls' in d['flags'], d)
     s.page.click('#breport .dg-card.gone .dg-more')
     s.page.wait_for_timeout(400)
     d = s.page.evaluate(DG)
     check('N / a card opens the full detail at its argument', d['view'] == ['Full detail'] and d['sheets'] == 4 and s.page.evaluate("() => document.querySelector('details[data-key=\"out-for\"]').open"), d['view'])
-    s.page.reload()
-    s.page.wait_for_timeout(900)
+    s.reload()
     check('N / the chosen view is remembered', s.page.evaluate(DG)['view'] == ['Full detail'])
     s.page.click('#breport [data-view-to="summary"]')
     s.page.wait_for_timeout(300)
@@ -485,8 +504,7 @@ with sync_playwright() as pw:
     s.page.wait_for_timeout(900)
     t = s.page.evaluate(TREE)
     check('O / a line that cannot be built says so, and can be tried again', len(t['err']) == 1 and t['labels']['F2.1'] == 'Build the argument for this line', t['err'])
-    s.page.reload()
-    s.page.wait_for_timeout(1200)
+    s.reload()
     s.page.click('#breport [data-sub="F1.1"]')
     s.page.wait_for_timeout(300)
     t = s.page.evaluate(TREE)
