@@ -113,12 +113,41 @@ const ln = (id) => rf.map((a) => a.premises).flat().find((x) => x.id === id);
 same('a line that holds keeps the rating given', [ln('F1.1').verdict, ln('F1.1').rating, ln('F1.1').by], ['holds', 'uncontroversial', 'referee']);
 same('a line that fails is doubtful, whatever rating came with it', [ln('F1.2').verdict, ln('F1.2').rating, ln('F1.2').counter, ln('F1.2').repair], ['fails', 'doubtful', 'Cars are a case.', 'Narrow it.']);
 same('a contestable line cannot be rated plausible', ln('F2.1').rating, 'contestable');
+const soft = B.normalize(JSON.parse(JSON.stringify(EX))).args;
+B.applyReferee({ lines: [{ id: 'A1.1', verdict: 'contestable', rating: 'contestable', counterexample: 'An unusual case.', objection: '' }, { id: 'A1.2', verdict: 'holds', rating: 'plausible', counterexample: 'Another case.', objection: 'A real objection.' }] }, soft);
+same('a counterexample to a line that stands is kept as its objection, or dropped', [soft[2].premises[0].counter, soft[2].premises[0].objection, soft[2].premises[1].counter, soft[2].premises[1].objection], ['', 'An unusual case.', '', 'A real objection.']);
 ok('an empty objection from the referee keeps the writer\'s', ln('F2.1').objection.length > 0);
 same('an unknown verdict counts as contestable', [ln('F2.2').verdict, ln('F2.2').rating], ['contestable', 'contestable']);
 ok('a line that was not judged is untouched', ln('F1.3').verdict === undefined && ln('F1.3').by === undefined);
 same('only the argument with a failed line is rejected', rf.map(B.rejected), [true, false, false, false]);
 same('an empty reply judges nothing', B.applyReferee({ lines: [] }, rf) + B.applyReferee(null, rf) + B.applyReferee({ lines: 'x' }, rf), 0);
 same('a failed line starts at the confidence of a doubtful one', B.START_CONF[ln('F1.2').rating], 35);
+
+// ---- the tree under the lines
+const full = B.normalize(JSON.parse(JSON.stringify(EX)));
+let subs = 0, leaves = 0, all = 0;
+full.args.forEach((a) => {
+  B.walk(a.premises, () => { all++; });
+  a.premises.forEach((p) => {
+    ok('example: ' + p.id + ' has something under it', !!p.sub);
+    if (p.sub.leaf) { leaves++; ok('example: the leaf under ' + p.id + ' says what it rests on', p.sub.basis.length > 20); return; }
+    subs++;
+    const r = L.checkBuilt({ premises: p.sub.premises.map((q) => ({ id: q.id, formula: q.formula })), conclusion: p.formula, system: 'S5' });
+    same('example: the argument under ' + p.id + ' entails that line, with every line needed', B.statusOf(r), 'ok');
+    ok('example: the lines under ' + p.id + ' are numbered beneath it', p.sub.premises.every((q, k) => q.id === p.id + '.' + (k + 1)));
+    ok('example: every line under ' + p.id + ' has a short form', p.sub.premises.every((q) => q.short && q.short.split(' ').length <= 10));
+  });
+});
+same('example: six lines have an argument under them and five are leaves', [subs, leaves], [6, 5]);
+same('walk visits every line of the tree', all, 11 + 12);
+ok('every top line of the example has a short form of at most ten words', full.args.every((a) => a.premises.every((p) => p.short && p.short.split(' ').length <= 10)));
+same('a leaf is read as a leaf', B.normSupport({ leaf: true, basis: ' Records. ' }, 'F1.1'), { leaf: true, basis: 'Records.' });
+same('an argument under a line gets ids beneath that line', B.normSupport({ leaf: false, idea: 'x', premises: [{ reading: 'a', formula: 'A' }, { reading: 'b', formula: 'B' }] }, 'F1.1').premises.map((q) => q.id), ['F1.1.1', 'F1.1.2']);
+same('an argument under a line has at most four lines', B.normSupport({ premises: [1, 2, 3, 4, 5, 6].map((k) => ({ reading: 'r' + k, formula: 'P' + k })) }, 'A1.2').premises.length, 4);
+same('nothing usable is nothing', [B.normSupport(null, 'F1.1'), B.normSupport({ premises: [] }, 'F1.1'), B.normSupport({ premises: [{ reading: '', formula: 'A' }] }, 'F1.1'), B.normSupport('leaf', 'F1.1')], [null, null, null, null]);
+const ps = P.support({ targets: [{ id: 'F1.1', formula: 'CutsSleep(early_start)' }] });
+ok('support names the stage, carries the targets and the syntax', ps.indexOf('You are the support stage') === 0 && ps.includes('"id": "F1.1"') && ps.includes('Formula syntax'));
+ok('the writer is asked for the shortest honest route', pc.includes('Take the shortest honest route') && pc.includes('the two strongest arguments for the thesis and the two strongest against it'));
 
 console.log('build mode: passed ' + pass + ', failed ' + fail);
 process.exit(fail ? 1 : 0);

@@ -22,7 +22,9 @@ var STAGES = {
   // and a second reading that looks for false lines
   construct: ['thesis', 'notes'],
   mend: ['data'],
-  referee: ['data']
+  referee: ['data'],
+  // the tree: a smaller argument under one or more lines of a built argument
+  support: ['data']
 };
 
 var allow = guard.limiter(gateway.config().rateMax, 10 * 60 * 1000);

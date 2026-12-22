@@ -55,12 +55,31 @@ var SEQ_BUILD = (function () {
   }
   function normArg(a, id, side, clean) {
     if (!a || typeof a !== 'object') return null;
-    var prem = list(a.premises).slice(0, 6).map(function (p, k) {
-      return { id: id + '.' + (k + 1), reading: s(p && p.reading), short: s(p && p.short).slice(0, 120), formula: (clean || s)(p && p.formula), kind: pick(p && p.kind, KINDS, 'principle'),
-        rating: pick(p && p.rating, RATINGS, 'contestable'), objection: s(p && p.objection) };
-    }).filter(function (p) { return p.reading && p.formula; });
+    var prem = normPremises(a.premises, id, clean, 6);
     if (!prem.length) return null;
     return { id: id, side: side, title: s(a.title) || (side === 'for' ? 'An argument for the thesis' : 'An argument against the thesis'), idea: s(a.idea), premises: prem };
+  }
+  function normPremises(xs, prefix, clean, max) {
+    return list(xs).slice(0, max || 6).map(function (p, k) {
+      var o = { id: prefix + '.' + (k + 1), reading: s(p && p.reading), short: s(p && p.short).slice(0, 120), formula: (clean || s)(p && p.formula), kind: pick(p && p.kind, KINDS, 'principle'),
+        rating: pick(p && p.rating, RATINGS, 'contestable'), objection: s(p && p.objection) };
+      // a worked example carries the argument under a line with it
+      var sub = p && p.support ? normSupport(p.support, o.id, clean) : null;
+      if (sub) o.sub = sub;
+      return o;
+    }).filter(function (p) { return p.reading && p.formula; });
+  }
+  /* The argument under one line, as the model gave it: a leaf, or a few premises. Returns null if it is neither. */
+  function normSupport(x, pid, clean) {
+    if (!x || typeof x !== 'object') return null;
+    if (x.leaf === true) return { leaf: true, basis: s(x.basis) };
+    var prem = normPremises(x.premises, pid, clean, 4);
+    if (!prem.length) return null;
+    return { leaf: false, idea: s(x.idea), premises: prem };
+  }
+  /* Calls fn on every line of the tree under these premises, top lines included. */
+  function walk(premises, fn) {
+    list(premises).forEach(function (p) { fn(p); if (p.sub && p.sub.premises) walk(p.sub.premises, fn); });
   }
   function conclusionOf(B, a) { return a.side === 'for' ? B.thesis.formula : '~(' + B.thesis.formula + ')'; }
 
@@ -104,8 +123,10 @@ var SEQ_BUILD = (function () {
         if (v === 'fails') r = 'doubtful';
         else if (v === 'contestable' && (r === 'uncontroversial' || r === 'plausible')) r = 'contestable';
         p.verdict = v; p.rating = r; p.by = 'referee';
-        p.counter = s(x.counterexample); p.repair = v === 'fails' ? s(x.repair) : '';
+        // a counterexample is shown as one only where the line falls; otherwise it is an objection like any other
+        p.counter = v === 'fails' ? s(x.counterexample) : ''; p.repair = v === 'fails' ? s(x.repair) : '';
         if (s(x.objection)) p.objection = s(x.objection);
+        else if (v !== 'fails' && s(x.counterexample)) p.objection = s(x.counterexample);
         n++;
       });
     });
@@ -117,7 +138,7 @@ var SEQ_BUILD = (function () {
   function init(core) {
     var $ = core.$, esc = core.esc, S = core.S, LS_KEY = 'sequitur.v1.build';
     var VIEW_KEY = 'sequitur.v1.bview';
-    var V = { B: null, checks: {}, crux: {}, stages: [], saved: null, open: {}, tick: null, view: 'summary' };
+    var V = { B: null, checks: {}, crux: {}, stages: [], saved: null, open: {}, tick: null, view: 'summary', growing: {} };
     try { if (localStorage.getItem(VIEW_KEY) === 'detail') V.view = 'detail'; } catch (e) { /* storage is optional */ }
     var host = $('#breport'), tabs = $('#btabs'), prog = $('#bprogress');
 
@@ -140,9 +161,10 @@ var SEQ_BUILD = (function () {
     function lineNo(pid) { return pid.split('.')[1]; }
     function premise(pid) {
       var found = null;
-      V.B.args.forEach(function (a) { a.premises.forEach(function (p) { if (p.id === pid) found = p; }); });
+      V.B.args.forEach(function (a) { walk(a.premises, function (p) { if (p.id === pid) found = p; }); });
       return found;
     }
+    function subKey(p) { return 'sub:' + p.id; }
     function argOf(pid) { var id = pid.split('.')[0]; return V.B.args.filter(function (a) { return a.id === id; })[0]; }
     function conf(p) { var v = V.B.conf && V.B.conf[p.id]; return typeof v === 'number' ? v : START_CONF[p.rating]; }
     function neededPremises(a) {
@@ -162,6 +184,21 @@ var SEQ_BUILD = (function () {
       var chain = Promise.resolve();
       V.B.args.forEach(function (a) { if (!only || only.indexOf(a.id) >= 0) chain = chain.then(function () { return checkArg(a); }); });
       return chain;
+    }
+    function checkSub(p) {
+      var B = V.B;
+      return core.logic('checkBuilt', { premises: p.sub.premises.map(function (q) { return { id: q.id, formula: q.formula }; }), conclusion: p.formula, system: 'S5', timeMs: 3000 }, 60000)
+        .then(function (r) { if (V.B === B) V.checks[subKey(p)] = r; }, function (e) { if (V.B === B) V.checks[subKey(p)] = { error: String(e && e.message || e) }; });
+    }
+    function checkSubs(ps) {
+      var chain = Promise.resolve();
+      ps.forEach(function (p) { if (p.sub && p.sub.premises) chain = chain.then(function () { return checkSub(p); }); });
+      return chain;
+    }
+    function checkTree() {
+      var all = [];
+      V.B.args.forEach(function (a) { walk(a.premises, function (p) { if (p.sub && p.sub.premises) all.push(p); }); });
+      return checkSubs(all);
     }
     function validArgs(side) { return sideArgs(side).filter(function (a) { return passes(statusOf(V.checks[a.id])); }); }
     // the arguments that the report relies on: valid, and with no line knocked down by the referee
@@ -187,7 +224,8 @@ var SEQ_BUILD = (function () {
       { k: 'test', label: 'Test each argument with the prover', whoFn: function () { return 'this page'; } },
       { k: 'mend', label: 'Rewrite the arguments that failed, up to twice', whoFn: function () { return who() + ', tested again by this page'; } },
       { k: 'referee', label: 'Challenge every line, and rewrite an argument if a line falls', whoFn: function () { return who() + ', in a second reading'; } },
-      { k: 'cross', label: 'Find where the two sides collide', whoFn: function () { return 'this page'; } }
+      { k: 'cross', label: 'Find where the two sides collide', whoFn: function () { return 'this page'; } },
+      { k: 'support', label: 'Build the argument under each line', whoFn: function () { return who() + ', tested by this page'; } }
     ];
     function setStage(k, state, note) {
       var st = V.stages.filter(function (x) { return x.k === k; })[0];
@@ -222,6 +260,104 @@ var SEQ_BUILD = (function () {
         })
       };
     }
+    // ---------------------------------------------------------------- the tree under the lines
+    function supportData(targets) {
+      var B = V.B;
+      return { thesis: B.thesis.reading, vocabulary: B.vocabulary, targets: targets.map(function (p) { return { id: p.id, says: p.reading, formula: p.formula, kind: p.kind }; }) };
+    }
+    function addVocab(v) { var B = V.B; normVocab(v).forEach(function (x) { if (!B.vocabulary.some(function (w) { return w.symbol === x.symbol; })) B.vocabulary.push(x); }); }
+    /* Builds the argument under each of these lines: one call to write them, the prover on each, one call to
+       rewrite the ones it rejects, and one second reading. Lines the model skipped stay open to a later click. */
+    function growMany(targets, tier, alive) {
+      var built = [];
+      return core.ask('support', [supportData(targets)], { tier: tier }).then(function (raw) {
+        alive();
+        var by = {};
+        list(raw && raw.supports).forEach(function (x) { if (x && x.id) by[s(x.id)] = x; });
+        targets.forEach(function (p) {
+          var n = normSupport(by[p.id], p.id, core.cleanFormula);
+          if (!n) return;
+          p.sub = n; delete V.checks[subKey(p)];
+          if (!n.leaf) built.push(p);
+        });
+        if (!targets.some(function (p) { return p.sub; })) throw { code: 'invalid_json' };
+        addVocab(raw && raw.vocabulary);
+        return checkSubs(built);
+      }).then(function () {
+        alive();
+        var failing = built.filter(function (p) { return !passes(statusOf(V.checks[subKey(p)])); });
+        if (!failing.length) return null;
+        var data = { thesis: { reading: V.B.thesis.reading, formula: V.B.thesis.formula }, vocabulary: V.B.vocabulary, arguments: failing.map(function (p) {
+          var c = V.checks[subKey(p)] || {}, st = statusOf(c);
+          var o = { id: p.id, side: 'in support of one line of a larger argument', must_entail: p.formula, title: 'Support for: ' + p.reading,
+            premises: p.sub.premises.map(function (q) { return { reading: q.reading, formula: q.formula }; }), problem: STATUS[st][3] };
+          if (c.countermodel && c.countermodel.lines) o.counterexample = c.countermodel.lines;
+          return o;
+        }) };
+        var drop = function () { failing.forEach(function (p) { if (!passes(statusOf(V.checks[subKey(p)]))) { p.sub = { failed: true }; delete V.checks[subKey(p)]; } }); };
+        return core.ask('mend', [data], { tier: tier }).then(function (raw) {
+          alive();
+          var by = {};
+          list(raw && raw.arguments).forEach(function (x) { if (x && x.id) by[s(x.id)] = x; });
+          failing.forEach(function (p) {
+            var x = by[p.id], prem = x ? normPremises(x.premises, p.id, core.cleanFormula, 4) : [];
+            if (prem.length) { p.sub = { leaf: false, idea: s(x.idea) || p.sub.idea, premises: prem }; delete V.checks[subKey(p)]; }
+          });
+          addVocab(raw && raw.vocabulary);
+          return checkSubs(failing);
+        }).then(function () { alive(); drop(); }, function (e) { if (core.isCancel(e) || (e && e.code === 'cancelled')) throw e; drop(); });
+      }).then(function () {
+        alive();
+        var live = built.filter(function (p) { return p.sub && p.sub.premises; });
+        if (!live.length) return null;
+        var data = { thesis: V.B.thesis.reading, arguments: live.map(function (p) {
+          return { id: p.id, side: 'in support of one line of a larger argument', concludes: p.reading, lines: p.sub.premises.map(function (q) { return { id: q.id, kind: q.kind, says: q.reading }; }) };
+        }) };
+        // the second reading of these lines is worth having, but the tree stands without it
+        return core.ask('referee', [data], { tier: tier }).then(function (raw) { alive(); applyReferee(raw, live.map(function (p) { return p.sub; })); },
+          function (e) { if (core.isCancel(e) || (e && e.code === 'cancelled')) throw e; });
+      });
+    }
+    function prebuild(B, tier, alive) {
+      var targets = [];
+      B.args.forEach(function (a) { if (passes(statusOf(V.checks[a.id])) && !rejected(a)) a.premises.forEach(function (p) { if (!p.sub) targets.push(p); }); });
+      if (!targets.length) { setStage('support', 'skip', 'No argument is left standing, so there are no lines to go under.'); return Promise.resolve(); }
+      setStage('support', 'run', 'You can read the result below while this runs.');
+      var chunks = [];
+      for (var i = 0; i < targets.length; i += 12) chunks.push(targets.slice(i, i + 12));
+      var chain = Promise.resolve();
+      chunks.forEach(function (ch) { chain = chain.then(function () { return growMany(ch, tier, alive); }).then(function () { renderReport(); }); });
+      return chain.then(function () {
+        var leaves = targets.filter(function (p) { return p.sub && p.sub.leaf; }).length, subs = targets.filter(function (p) { return p.sub && p.sub.premises; }).length;
+        setStage('support', 'done', plural(subs, 'line has', 'lines have') + ' an argument under ' + (subs === 1 ? 'it' : 'them') + ', and ' + plural(leaves, 'line is a leaf', 'lines are leaves') + '.');
+      }, function (e) {
+        if (core.isCancel(e) || (e && e.code === 'cancelled')) throw e;
+        setStage('support', 'fail', 'The arguments under the lines were not all built. Open a line to build the argument under it.');
+      });
+    }
+    /* A click on a line that has nothing under it yet. */
+    function grow(p) {
+      var B = V.B;
+      if (S.running || V.growing[p.id]) return;
+      V.growing[p.id] = true; V.open['sub-' + p.id] = true; delete p.subError;
+      renderReport();
+      var alive = function () { if (V.B !== B) throw { code: 'cancelled' }; };
+      var tier = B.tier || (core.depth() === 'quick' ? 'default' : 'complex');
+      growMany([p], tier, alive).then(null, function (e) {
+        if (V.B === B && !(e && e.code === 'cancelled')) p.subError = core.errorCopy(e && e.code);
+      }).then(function () {
+        delete V.growing[p.id];
+        if (V.B !== B) return;
+        if (B.source === 'live' && p.sub) save();
+        renderReport();
+      });
+    }
+    function toggleSub(pid) {
+      var p = premise(pid); if (!p) return;
+      if (p.sub) { V.open['sub-' + pid] = !V.open['sub-' + pid]; renderReport(); return; }
+      grow(p);
+    }
+
     /* The second reading. A failure here is not fatal: the arguments stand with the ratings their writer gave them. */
     function challenge(B, tier, alive) {
       var cands = B.args.filter(function (a) { return passes(statusOf(V.checks[a.id])); });
@@ -369,7 +505,12 @@ var SEQ_BUILD = (function () {
         return findCruxes();
       }).then(function () {
         alive();
-        setStage('cross', 'done');
+        setStage('cross', 'done'); render();
+        // the result is readable from here on; the tree fills in underneath it
+        V.shown = B; host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return prebuild(B, tier, alive);
+      }).then(function () {
+        alive();
         finish(B, null);
       }).catch(function (e) { finish(B, e || {}); });
     }
@@ -390,7 +531,7 @@ var SEQ_BUILD = (function () {
       }
       if (B.thesis && B.args.length && !e) { B.finishedAt = Date.now(); save(); }
       core.refresh(); render();
-      if (!e) host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!e && V.shown !== B) host.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     function stop() { if (S.running && S.abort) S.abort.abort(); }
 
@@ -411,7 +552,8 @@ var SEQ_BUILD = (function () {
       B.conf = B.conf || {};
       if (!quiet) S.error = null;
       core.refresh(); render();
-      return checkAll().then(function () { if (V.B === B) render(); return findCruxes(); }).then(function () { if (V.B === B && !S.running) render(); });
+      return checkAll().then(function () { if (V.B === B) render(); return findCruxes(); }).then(function () { if (V.B === B && !S.running) render(); return checkTree(); })
+        .then(function () { if (V.B === B && !S.running) renderReport(); });
     }
     function showExample(quiet) {
       var ex = typeof SEQ_BUILD_EXAMPLE !== 'undefined' ? SEQ_BUILD_EXAMPLE : null;
@@ -471,16 +613,33 @@ var SEQ_BUILD = (function () {
       if (worst < 2 || a.premises.length < 2) weakest = null;
       var h = '<article class="dg-card' + (gone ? ' gone' : !ok && st !== 'pending' ? ' failed' : '') + '"><h4>' + esc(a.title) + '</h4><ol class="dg-lines">';
       a.premises.forEach(function (p) {
-        var r = RATE[p.rating], fell = p.verdict === 'fails';
-        h += '<li class="' + (fell ? 'bad' : r[0]) + '"><span class="dg-dot" aria-hidden="true"></span><span class="dg-t">' + esc(brief(p)) +
-          '<span class="sr"> (' + esc(fell ? 'does not survive' : r[1].toLowerCase()) + ')</span>' +
-          (fell ? '<span class="dg-flag bad">falls</span>' : p === weakest && !gone ? '<span class="dg-flag">weakest line</span>' : '') +
-          (idle.indexOf(p.id) >= 0 ? '<span class="dg-flag">does no work</span>' : '') + '</span>' +
-          (fell && p.counter ? '<span class="dg-counter">' + esc(p.counter) + '</span>' : '') + '</li>';
+        h += digestItem(p, (p === weakest && !gone ? '<span class="dg-flag">weakest line</span>' : '') + (idle.indexOf(p.id) >= 0 ? '<span class="dg-flag">does no work</span>' : ''), ok);
       });
       h += '</ol><p class="dg-so"><span class="dg-mark" aria-hidden="true">\u2234</span><span>' + (a.side === 'for' ? 'The thesis is true.' : 'The thesis is false.') + '</span></p>';
       var verdict = st === 'pending' ? chip('muted', 'Checking') : gone ? chip('bad', 'Valid, but a line falls') : ok ? chip('ok', 'Valid') : chip(STATUS[st][0], STATUS[st][1]);
       return h + '<div class="dg-foot">' + verdict + '<button type="button" class="dg-more" data-view-to="detail" data-arg="' + a.id + '">Detail</button></div></article>';
+    }
+    /* One line of a summary card. A line that has an argument under it, or could have one, opens in place. */
+    function digestItem(p, flags, canOpen) {
+      var r = RATE[p.rating], fell = p.verdict === 'fails', open = !!V.open['sub-' + p.id] && !!p.sub, busy = V.growing[p.id];
+      var text = esc(brief(p)) + '<span class="sr"> (' + esc(fell ? 'does not survive' : r[1].toLowerCase()) + ')</span>';
+      var h = '<li class="' + (fell ? 'bad' : r[0]) + (p.sub && p.sub.leaf ? ' leafline' : '') + '"><span class="dg-dot" aria-hidden="true"></span>' +
+        (canOpen ? '<button type="button" class="dg-t dg-open' + (p.sub ? '' : ' todo') + '" data-sub="' + p.id + '" aria-expanded="' + (open ? 'true' : 'false') + '"' + (busy || (!p.sub && S.running) ? ' disabled' : '') + ' title="' + esc(branchLabel(p)) + '">' + text + '<span class="cw">\u00A0<span class="caret" aria-hidden="true"></span></span></button>'
+          : '<span class="dg-t">' + text + '</span>') +
+        (fell ? '<span class="dg-flag bad">falls</span>' : '') + (flags || '') + (busy ? '<span class="dg-flag">building\u2026</span>' : '') +
+        (fell && p.counter ? '<span class="dg-counter">' + esc(p.counter) + '</span>' : '') +
+        (p.subError && !p.sub ? '<span class="dg-counter">' + esc(p.subError) + '</span>' : '');
+      if (open) {
+        var sb = p.sub;
+        if (sb.leaf) h += '<span class="dg-leaf">Leaf. ' + esc(sb.basis || 'The tree stops here.') + '</span>';
+        else if (sb.failed) h += '<span class="dg-leaf">No argument for this line passed the prover.</span>';
+        else {
+          var st = statusOf(V.checks[subKey(p)]);
+          h += '<ol class="dg-lines dg-sub">' + sb.premises.map(function (q) { return digestItem(q, '', true); }).join('') + '</ol>' +
+            (st !== 'ok' && st !== 'pending' ? '<span class="dg-leaf">' + esc(STATUS[st][1]) + '.</span>' : '');
+        }
+      }
+      return h + '</li>';
     }
     function digestClashes() {
       var seen = {}, out = [], wholes = 0, pairs = 0;
@@ -521,8 +680,8 @@ var SEQ_BUILD = (function () {
         });
         h += '<p class="dg-note">' + prov('machine') + ' Whoever is right about ' + (k.items.length === 1 && k.items[0].kind === 'pair' ? 'this pair' : 'these lines') + ' wins the exchange, so this is where evidence matters most.</p>';
       }
-      h += '</div><p class="dg-key"><span class="k ok"><span class="dg-dot"></span>few would dispute it</span><span class="k warn"><span class="dg-dot"></span>contestable</span><span class="k bad"><span class="dg-dot"></span>doubtful</span>' +
-        '<span class="k-note">Validity is machine-checked. The colour of a line is a judgment by ' + esc(who()) + '.</span></p></section>';
+      h += '</div><p class="dg-key"><span class="k ok"><span class="dg-dot"></span>few would dispute it</span><span class="k warn"><span class="dg-dot"></span>contestable</span><span class="k bad"><span class="dg-dot"></span>doubtful</span><span class="k leafkey"><span class="dg-dot"></span>a leaf, where the tree stops</span>' +
+        '<span class="k-note">Open a line to see the argument under it. Validity is machine-checked. The colour of a line is a judgment by ' + esc(who()) + '.</span></p></section>';
       return h;
     }
     function renderBanner(B) {
@@ -594,7 +753,7 @@ var SEQ_BUILD = (function () {
           (p.counter ? '<p><span class="lbl">Counterexample</span>' + esc(p.counter) + '</p>' : '') +
           (p.objection && p.objection !== p.counter ? '<p><span class="lbl">Strongest objection</span>' + esc(p.objection) + '</p>' : '') + '</div>' +
           (ok && idle.indexOf(p.id) < 0 ? '<div class="conf"><label for="conf-' + p.id + '">Your confidence in this line</label><input type="range" id="conf-' + p.id + '" min="0" max="100" step="5" value="' + conf(p) + '" data-conf="' + p.id + '"><output for="conf-' + p.id + '">' + conf(p) + '%</output></div>' : '') +
-          '</div></li>';
+          (ok ? branchHtml(p) : '') + '</div></li>';
       });
       var cpretty = c && c.pretty && c.pretty.__conclusion__ ? c.pretty.__conclusion__ : conclusionOf(B, a);
       h += '<li class="line therefore"><span class="ln" aria-label="Therefore">\u2234</span><div><p class="reading">' + esc(a.side === 'for' ? B.thesis.reading : (B.thesis.denial || 'It is not the case that: ' + B.thesis.reading)) + '</p>' +
@@ -608,6 +767,36 @@ var SEQ_BUILD = (function () {
           c.proof.map(function (step) { return '<li><span class="pf">' + esc(step.text || step.formula || '') + '</span>' + (step.why || step.from ? '<span class="pw">' + esc(step.why || ('from ' + list(step.from).join(', '))) + '</span>' : '') + '</li>'; }).join('') + '</ol>');
       }
       return h + '</article>';
+    }
+    /* The argument under one line. Every line of it can be opened in the same way, so the tree has no fixed depth. */
+    function branchLabel(p) {
+      return V.growing[p.id] ? 'Building the argument for this line\u2026' : !p.sub ? 'Build the argument for this line'
+        : p.sub.leaf ? 'Why the tree stops at this line' : p.sub.failed ? 'No argument was found for this line' : 'The argument for this line';
+    }
+    function branchHtml(p) {
+      var open = !!V.open['sub-' + p.id] && !!p.sub;
+      var h = '<div class="branch' + (open ? ' open' : '') + (p.sub ? '' : ' todo') + '"><button type="button" class="branch-toggle" data-sub="' + p.id + '" aria-expanded="' + (open ? 'true' : 'false') + '"' + (V.growing[p.id] || (!p.sub && S.running) ? ' disabled' : '') + '>' +
+        '<span class="caret" aria-hidden="true"></span>' + esc(branchLabel(p)) + '</button>';
+      if (p.subError && !p.sub) h += '<p class="ferr">' + esc(p.subError) + '</p>';
+      if (open) h += '<div class="branch-body">' + subHtml(p) + '</div>';
+      return h + '</div>';
+    }
+    function subHtml(p) {
+      var sb = p.sub;
+      if (sb.leaf) return '<p class="leaf"><span class="tag">Leaf</span>The tree stops here, because a further argument would add nothing.' + (sb.basis ? '<span class="lbl">What this line rests on</span>' + esc(sb.basis) : '') + '</p>';
+      if (sb.failed) return '<p class="leaf">The arguments written for this line did not pass the prover, so none is shown.</p>';
+      var c = V.checks[subKey(p)], st = statusOf(c), S0 = STATUS[st];
+      var h = (sb.idea ? '<p class="sheet-sum">' + esc(sb.idea) + '</p>' : '') + '<ol class="lines sub">';
+      sb.premises.forEach(function (q, k) {
+        var pretty = c && c.pretty && c.pretty[q.id] ? c.pretty[q.id] : q.formula, r = RATE[q.rating];
+        h += '<li class="line"><span class="ln">' + (k + 1) + '</span><div><p class="reading">' + esc(q.reading) + '</p><p class="formula">' + esc(pretty) + '</p>' +
+          '<div class="assess' + (q.verdict === 'fails' ? ' fails' : '') + '">' + chip(r[0], r[1]) + (q.verdict === 'fails' ? chip('bad', 'Does not survive') : '') + prov('judged') +
+          (q.counter ? '<p><span class="lbl">Counterexample</span>' + esc(q.counter) + '</p>' : '') +
+          (q.objection && q.objection !== q.counter ? '<p><span class="lbl">Strongest objection</span>' + esc(q.objection) + '</p>' : '') + '</div>' +
+          branchHtml(q) + '</div></li>';
+      });
+      return h + '<li class="line therefore"><span class="ln" aria-label="Therefore">\u2234</span><div><p class="reading">' + esc(p.reading) + '</p>' +
+        '<div class="sheet-verdict">' + chip(S0[0], S0[1]) + (st === 'pending' ? '' : prov('machine')) + '</div></div></li></ol>';
     }
     function floorHtml(a) {
       var f = floorFor(a), j = jointFor(a), n = neededPremises(a).length;
@@ -721,6 +910,8 @@ var SEQ_BUILD = (function () {
     host.addEventListener('change', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-conf') && V.B && V.B.source === 'live') save(); });
     host.addEventListener('toggle', function (e) { var k = e.target && e.target.getAttribute && e.target.getAttribute('data-key'); if (k) V.open[k] = e.target.open; }, true);
     host.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('[data-sub]') : null;
+      if (t) { toggleSub(t.getAttribute('data-sub')); return; }
       var v = e.target.closest ? e.target.closest('[data-view-to]') : null;
       if (v) { setView(v.getAttribute('data-view-to'), v.getAttribute('data-arg')); return; }
       var b = e.target.closest ? e.target.closest('[data-build="copy"]') : null; if (!b) return;
@@ -740,6 +931,6 @@ var SEQ_BUILD = (function () {
   }
 
   return { floorOf: floorOf, jointIfIndependent: jointIfIndependent, coherent: coherent, normalize: normalize, statusOf: statusOf, passes: passes,
-    needsMending: needsMending, conclusionOf: conclusionOf, START_CONF: START_CONF, rejected: rejected, applyReferee: applyReferee, init: init };
+    needsMending: needsMending, conclusionOf: conclusionOf, START_CONF: START_CONF, rejected: rejected, applyReferee: applyReferee, normSupport: normSupport, walk: walk, init: init };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_BUILD;

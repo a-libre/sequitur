@@ -17,7 +17,12 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARTIFACT = 'file://' + os.path.join(ROOT, 'dist', 'artifact.html')
 PUBLIC = os.path.join(ROOT, 'public')
-EX = json.loads(subprocess.check_output(['node', '-e', "console.log(JSON.stringify(require('" + ROOT + "/src/examples.js').BUILD_EXAMPLE))"]))
+EX_FULL = json.loads(subprocess.check_output(['node', '-e', "console.log(JSON.stringify(require('" + ROOT + "/src/examples.js').BUILD_EXAMPLE))"]))
+# what a model writes at first: the arguments, with nothing under their lines yet
+EX = copy.deepcopy(EX_FULL)
+for _a in EX['for'] + EX['against']:
+    for _p in _a['premises']:
+        _p.pop('support', None)
 VERCEL = json.load(open(os.path.join(ROOT, 'vercel.json')))
 SITE_HEADERS = [(h['key'], h['value']) for rule in VERCEL['headers'] if rule['source'] == '/(.*)' for h in rule['headers']]
 THESIS = 'Secondary schools should stop starting lessons before 8:30 in the morning.'
@@ -52,16 +57,19 @@ MOCK = r"""
 (() => {
   const cfg = __CFG__;
   const log = []; window.__mockLog = log;
-  const stageOf = (p) => p.startsWith('You are the construction stage') ? 'construct' : p.startsWith('You are the mending stage') ? 'mend' : p.startsWith('You are the referee stage') ? 'referee' : 'other';
+  const stageOf = (p) => p.startsWith('You are the construction stage') ? 'construct' : p.startsWith('You are the mending stage') ? 'mend' : p.startsWith('You are the referee stage') ? 'referee' : p.startsWith('You are the support stage') ? 'support' : 'other';
   const counts = {};
   const sample = (input, opts) => new Promise((resolve, reject) => {
     const stage = stageOf(input);
     counts[stage] = (counts[stage] || 0) + 1;
     log.push({ stage, tier: opts && opts.modelTier, prompt: input });
     // a test that does not script the referee gets one that judges every line as contestable, with no counterexample
-    const ids = stage === 'referee' ? [...input.matchAll(/"id": "([FA]\d+\.\d+)"/g)].map((m) => m[1]) : [];
+    // a test that does not script the referee gets one that judges every line as contestable, with no counterexample,
+    // and a test that does not script the support stage gets a leaf under every line
+    const ids = [...input.matchAll(/"id": "([FA]\d+(?:\.\d+)+)"/g)].map((m) => m[1]);
     const quiet = { json: { lines: ids.map((id) => ({ id, verdict: 'contestable', rating: 'contestable', counterexample: '', objection: '' })) } };
-    const script = cfg[stage] || (stage === 'referee' ? [quiet] : []), step = script[Math.min(counts[stage], script.length) - 1];
+    const leaves = { json: { supports: ids.map((id) => ({ id, leaf: true, basis: 'A record would settle it.' })) } };
+    const script = cfg[stage] || (stage === 'referee' ? [quiet] : stage === 'support' ? [leaves] : []), step = script[Math.min(counts[stage], script.length) - 1];
     const sig = opts && opts.signal;
     const onAbort = () => { clearTimeout(t); reject({ code: 'cancelled', message: 'aborted' }); };
     if (sig) sig.addEventListener('abort', onAbort);
@@ -137,6 +145,8 @@ class Page:
             body = json.loads(req.post_data)
             self.asked.append({'stage': body['stage'], 'args': body['args'], 'retry': body.get('retry'), 'header': req.headers.get('x-sequitur')})
             script = self.hosted.get(body['stage'], [])
+            if not script and body['stage'] == 'support':
+                script = [{'json': {'supports': [{'id': t['id'], 'leaf': True, 'basis': 'A record would settle it.'} for t in body['args'][0]['targets']]}}]
             if not script and body['stage'] == 'referee':
                 ids = [l['id'] for a in body['args'][0]['arguments'] for l in a['lines']]
                 script = [{'json': {'lines': [{'id': i, 'verdict': 'contestable', 'rating': 'contestable', 'counterexample': '', 'objection': ''} for i in ids]}}]
@@ -215,6 +225,19 @@ with sync_playwright() as pw:
     check('A / the slider shows its value', s.page.evaluate("() => document.querySelector('[data-conf=\"F1.3\"]').parentNode.querySelector('output').textContent") == '100%')
     md = s.page.evaluate("() => window.__sequitur.build().markdown()")
     check('A / the Markdown copy has both sides and the collisions', '## The case for the thesis' in md and '## The case against the thesis' in md and 'contradicts' in md and '[machine]' in md and '[judged]' in md, md[:200])
+    check('A / the example has an argument or a leaf under every line', s.page.evaluate("() => document.querySelectorAll('#breport .sheet > .lines > .line > div > .branch:not(.todo)').length") == 11)
+    s.page.click('#breport [data-sub="F1.1"]')
+    s.page.wait_for_timeout(300)
+    tree = s.page.evaluate("""() => { const b = document.querySelector('#b-F1 .branch.open'); return { lines: [...b.querySelectorAll('.lines.sub > .line:not(.therefore) .reading')].map(x => x.textContent),
+      so: b.querySelector('.therefore .reading').textContent, chip: b.querySelector('.therefore .chip').textContent, deeper: [...b.querySelectorAll('.branch-body .branch-toggle')].map(x => x.textContent) }; }""")
+    check('A / opening a line shows the argument under it, tested by the prover', tree['lines'] == [q['reading'] for q in EX_FULL['for'][0]['premises'][0]['support']['premises']] and tree['so'] == EX['for'][0]['premises'][0]['reading'] and tree['chip'] == OK, tree)
+    check('A / every line of that argument can be opened in turn', tree['deeper'] == ['Build the argument for this line'] * 2, tree['deeper'])
+    s.page.click('#breport [data-sub="F1.3"]')
+    s.page.wait_for_timeout(300)
+    check('A / a leaf says what it rests on', 'The tree stops here' in s.page.evaluate("() => document.querySelector('#b-F1 .leaf').textContent") and 'budgets and timetables' in s.page.evaluate("() => document.querySelector('#b-F1 .leaf').textContent"))
+    s.page.click('#breport [data-sub="F1.1"]')
+    s.page.wait_for_timeout(300)
+    check('A / a branch closes again', s.page.evaluate("() => document.querySelectorAll('#b-F1 .lines.sub').length") == 0)
     s.page.click('#modes [data-mode="check"]')
     s.page.wait_for_timeout(300)
     s.expect(s.snap(), mode='check', checkShown=True, buildShown=False, runLabel='Check this argument')
@@ -225,14 +248,14 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS, notes='Use what is known about teenagers and sleep.')
     st = s.settle()
-    s.expect(st, source='live', error=None, sheets=[OK] * 4, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done'], calls=['construct:complex', 'referee:complex'],
+    s.expect(st, source='live', error=None, sheets=[OK] * 4, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'], calls=['construct:complex', 'referee:complex', 'support:complex'],
              saved=True, tabs=['Later school start', 'Your last build*'], cruxBlocks=3, progressTitle=None)
     check('B / the banner says what wrote it', st['banner'].startswith('Built for your thesis') and 'thorough setting' in st['banner'], st['banner'])
     prompt = s.page.evaluate("() => window.__mockLog[0].prompt")
     check('B / the prompt carries the thesis and the notes', THESIS in prompt and 'Use what is known about teenagers and sleep.' in prompt)
     s.page.evaluate("""() => { const el = document.querySelector('[data-conf="F2.3"]'); el.value = 90; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }""")
     s.page.reload()
-    s.page.wait_for_timeout(900)
+    s.page.wait_for_timeout(1800)
     check('B / the page reopens in the mode it was left in', s.page.evaluate("() => document.querySelector('main').dataset.mode") == 'build')
     st = s.snap()
     s.expect(st, source='live', sheets=[OK] * 4, tabs=['Later school start', 'Your last build*'])
@@ -247,7 +270,7 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS, depth='quick')
     st = s.settle()
-    s.expect(st, error=None, stages=['write:done', 'test:done', 'mend:done', 'referee:done', 'cross:done'], calls=['construct:default', 'mend:default', 'mend:default', 'referee:default'],
+    s.expect(st, error=None, stages=['write:done', 'test:done', 'mend:done', 'referee:done', 'cross:done', 'support:done'], calls=['construct:default', 'mend:default', 'mend:default', 'referee:default', 'support:default'],
              sheets=[OK, OK, 'Valid, but a line does no work', OK], tags=['does no work'])
     mend = s.page.evaluate("() => window.__mockLog[1].prompt")
     check('C / the rewrite is told what failed', '"id": "F1"' in mend and '"id": "A1"' in mend and 'counterexample' in mend and 'do no work' in mend and '"must_entail": "ShouldEnd(early_start)"' in mend, mend[:300])
@@ -261,7 +284,7 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS)
     st = s.settle()
-    s.expect(st, error=None, sheets=['Does not follow', OK, 'Valid, but a line does no work', OK], counter=1, cruxBlocks=2, stages=['write:done', 'test:done', 'mend:done', 'referee:done', 'cross:done'])
+    s.expect(st, error=None, sheets=['Does not follow', OK, 'Valid, but a line does no work', OK], counter=1, cruxBlocks=2, stages=['write:done', 'test:done', 'mend:done', 'referee:done', 'cross:done', 'support:done'])
     check('D / a failed argument has no confidence controls', st['sliders'] == 7, st['sliders'])
     s.close()
 
@@ -270,7 +293,7 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS)
     st = s.settle()
-    s.expect(st, error=None, sheets=['Does not follow', OK, 'Valid, but a line does no work', OK], stages=['write:done', 'test:done', 'mend:fail', 'referee:done', 'cross:done'], saved=True)
+    s.expect(st, error=None, sheets=['Does not follow', OK, 'Valid, but a line does no work', OK], stages=['write:done', 'test:done', 'mend:fail', 'referee:done', 'cross:done', 'support:done'], saved=True)
     s.close()
 
     # F. things that stop a build before it starts, or early
@@ -327,7 +350,7 @@ with sync_playwright() as pw:
     s.start(THESIS)
     st = s.settle()
     s.expect(st, error=None, sheets=[OK] * 4, setApart=0, fold=[], counters=0, cruxBlocks=3, saved=True,
-             stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done'], calls=['construct:complex', 'referee:complex', 'mend:complex', 'referee:complex'])
+             stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'], calls=['construct:complex', 'referee:complex', 'mend:complex', 'referee:complex', 'support:complex'])
     check('I / the rewritten argument is on the page', st['titles'][0] == 'A harm that a school can avoid', st['titles'])
     check('I / the banner says why an argument was rewritten', 'second reading found a counterexample' in st['banner'], st['banner'])
     check('I / the tally says the arguments were challenged', 'survived a challenge to every line' in st['tally'] and 'set apart' not in st['tally'], st['tally'])
@@ -346,7 +369,7 @@ with sync_playwright() as pw:
     s.start(THESIS)
     st = s.settle()
     s.expect(st, error=None, sheets=[OK] * 4, setApart=1, counters=1, fold=['1 argument that did not survive the challenge'], cruxBlocks=1,
-             stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done'], calls=['construct:complex', 'referee:complex', 'mend:complex', 'referee:complex'])
+             stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'], calls=['construct:complex', 'referee:complex', 'mend:complex', 'referee:complex', 'support:complex'])
     check('J / the argument that stands comes first, and the other is folded away', st['titles'][:2] == [EX['for'][1]['title'], 'A harm that a school can avoid'], st['titles'])
     check('J / the tally counts it apart', '1 argument for the thesis and 2 against it passed the prover and survived' in st['tally'] and '1 argument is valid but rests on a line with a clear counterexample' in st['tally'], st['tally'])
     check('J / the line that fell starts at 35%', s.page.evaluate("() => document.querySelector('[data-conf=\"F1.3\"]').value") == '35')
@@ -362,7 +385,7 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS)
     st = s.settle()
-    s.expect(st, error=None, sheets=[OK] * 4, setApart=0, saved=True, cruxBlocks=3, stages=['write:done', 'test:done', 'mend:skip', 'referee:fail', 'cross:done'],
+    s.expect(st, error=None, sheets=[OK] * 4, setApart=0, saved=True, cruxBlocks=3, stages=['write:done', 'test:done', 'mend:skip', 'referee:fail', 'cross:done', 'support:done'],
              progressTitle='This build finished, but one step did not')
     check('K / the tally makes no claim about a challenge', 'survived a challenge' not in st['tally'], st['tally'])
     s.close()
@@ -372,7 +395,7 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS)
     st = s.settle()
-    s.expect(st, error=None, sheets=[OK] * 4, setApart=1, counters=1, calls=['construct:complex', 'referee:complex', 'mend:complex'], stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done'])
+    s.expect(st, error=None, sheets=[OK] * 4, setApart=1, counters=1, calls=['construct:complex', 'referee:complex', 'mend:complex', 'support:complex'], stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'])
     check('L / the first version is kept', 'Broken' not in st['titles'] and EX['for'][0]['title'] in st['titles'], st['titles'])
     check('L / the banner does not claim a rewrite', 'second reading found' not in st['banner'], st['banner'])
     s.close()
@@ -382,7 +405,7 @@ with sync_playwright() as pw:
     s.build_mode()
     s.start(THESIS)
     st = s.settle()
-    s.expect(st, error=None, setApart=2, fold=[], cruxBlocks=0, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done'])
+    s.expect(st, error=None, setApart=2, fold=[], cruxBlocks=0, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'])
     check('M / the side says that nothing survived', any(l.startswith('No argument on this side survived the challenge.') for l in st['lead']), st['lead'])
     check('M / the collisions say what is missing', any('The case against has none.' in l for l in st['lead']), st['lead'])
     s.close()
@@ -418,14 +441,104 @@ with sync_playwright() as pw:
     check('N / and the summary comes back', s.page.evaluate(DG)['sheets'] == 0)
     s.close()
 
+    # ---- the tree under the lines
+    SUP = lambda path: copy.deepcopy(EX_FULL['for'][0]['premises'][path]['support'])
+    half = SUP(1); half['premises'] = half['premises'][:1]          # one premise short, so it does not follow
+    LEAF = lambda i: {'id': i, 'leaf': True, 'basis': 'A record would settle it.'}
+    first = {'json': {'vocabulary': [{'symbol': 'ForcesEarlyWaking(p)', 'meaning': 'practice p forces early waking'}], 'supports':
+             [dict(SUP(0), id='F1.1', leaf=False), dict(half, id='F1.2', leaf=False), LEAF('F1.3'), dict(SUP(3), id='F1.4', leaf=False)] + [LEAF(i) for i in IDS if i[:2] != 'F1' and i != 'F2.1']}}
+    sub_ref = {'json': {'lines': [{'id': i, 'verdict': 'fails' if i == 'F1.4.1' else 'holds', 'rating': 'plausible', 'counterexample': CAR if i == 'F1.4.1' else '', 'objection': ''} for i in ['F1.1.1', 'F1.1.2', 'F1.2.1', 'F1.2.2', 'F1.4.1', 'F1.4.2']]}}
+    TREE = """() => { const q = (s) => [...document.querySelectorAll(s)]; const lab = (id) => { const b = document.querySelector('#breport [data-sub="' + id + '"]'); return b ? b.textContent : null; };
+      return { labels: Object.fromEntries(['F1.1', 'F1.2', 'F1.3', 'F1.4', 'F2.1', 'F1.1.1'].map(i => [i, lab(i)])), subs: q('#breport .lines.sub').length,
+        chips: q('#breport .branch-body .therefore .chip').map(c => c.textContent), falls: q('#breport .branch-body .assess.fails').length,
+        leaf: q('#breport .branch-body .leaf').map(l => l.textContent), err: q('#breport .branch .ferr').map(l => l.textContent),
+        note: (window.__sequitur.build().state.stages.find(x => x.k === 'support') || {}).note, calls: (window.__mockLog || []).map(l => l.stage) }; }"""
+
+    # O. the tree is built with the arguments, tested by the prover, and grows where the reader opens it
+    s = Page(pw, 'O tree', ARTIFACT, cfg={'construct': [{'json': EX}], 'referee': [ref(), sub_ref], 'mend': [{'json': {'arguments': [dict(SUP(1), id='F1.2')]}}],
+                                         'support': [first, {'json': {'supports': [{'id': 'F1.1.1', 'leaf': True, 'basis': 'Sleep diaries would settle it.'}]}}, {'error': 'upstream_error'}]})
+    s.build_mode()
+    s.start(THESIS)
+    st = s.settle()
+    s.expect(st, error=None, saved=True, sheets=[OK] * 4, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'],
+             calls=['construct:complex', 'referee:complex', 'support:complex', 'mend:complex', 'referee:complex'], progressTitle=None)
+    t = s.page.evaluate(TREE)
+    check('O / the step says what was built', t['note'] == '3 lines have an argument under them, and 7 lines are leaves.', t['note'])
+    check('O / each line says what is under it', t['labels'] == {'F1.1': 'The argument for this line', 'F1.2': 'The argument for this line', 'F1.3': 'Why the tree stops at this line', 'F1.4': 'The argument for this line',
+                                                       'F2.1': 'Build the argument for this line', 'F1.1.1': None}, t['labels'])
+    log = s.page.evaluate("() => window.__mockLog.map(l => l.prompt)")
+    check('O / the support stage is given every line of the arguments that stand', all('"id": "%s"' % i in log[2] for i in IDS) and '"formula": "CutsSleep(early_start)"' in log[2])
+    check('O / an argument under a line that does not follow is sent back', '"id": "F1.2"' in log[3] and '"must_entail": "all p. (CutsSleep(p) -> Harms(p))"' in log[3] and '"id": "F1.1"' not in log[3], log[3][-700:])
+    check('O / the lines of the tree get a second reading', '"id": "F1.4.1"' in log[4] and '"id": "A1.1"' not in log[4])
+    for i in ('F1.2', 'F1.4', 'F1.1'):
+        s.page.click('#breport [data-sub="%s"]' % i)
+        s.page.wait_for_timeout(250)
+    t = s.page.evaluate(TREE)
+    check('O / the rewritten argument under a line is valid, and so are the others', t['subs'] == 3 and t['chips'] == [OK] * 3, t['chips'])
+    check('O / a line of the tree that falls is marked', t['falls'] == 1, t['falls'])
+    s.page.click('#breport [data-sub="F1.1.1"]')
+    s.page.wait_for_timeout(900)
+    t = s.page.evaluate(TREE)
+    check('O / opening a line deeper down builds what is under it', t['calls'][-1] == 'support' and len(t['calls']) == 6 and t['labels']['F1.1.1'] == 'Why the tree stops at this line' and any('Sleep diaries' in l for l in t['leaf']), t)
+    check('O / only that line is asked for', '"id": "F1.1.1"' in s.page.evaluate("() => window.__mockLog[5].prompt") and '"id": "F1.1.2"' not in s.page.evaluate("() => window.__mockLog[5].prompt"))
+    s.page.click('#breport [data-sub="F2.1"]')
+    s.page.wait_for_timeout(900)
+    t = s.page.evaluate(TREE)
+    check('O / a line that cannot be built says so, and can be tried again', len(t['err']) == 1 and t['labels']['F2.1'] == 'Build the argument for this line', t['err'])
+    s.page.reload()
+    s.page.wait_for_timeout(1200)
+    s.page.click('#breport [data-sub="F1.1"]')
+    s.page.wait_for_timeout(300)
+    t = s.page.evaluate(TREE)
+    check('O / the tree is kept with the build, deeper lines included', t['chips'] == [OK] and t['labels']['F1.1.1'] == 'Why the tree stops at this line' and t['labels']['F2.1'] == 'Build the argument for this line', t)
+    s.close()
+
+    # P. the same tree in the summary, in short form
+    s = Page(pw, 'P tree in the summary', ARTIFACT, cfg={}, view=None)
+    s.build_mode()
+    s.page.click('#breport .dg-open[data-sub="F1.1"]')
+    s.page.wait_for_timeout(300)
+    got = s.page.evaluate("() => [...document.querySelectorAll('#breport .dg-sub li .dg-t')].map(x => x.firstChild.textContent)")
+    check('P / a line opens in place', got == [q['short'] for q in EX_FULL['for'][0]['premises'][0]['support']['premises']], got)
+    s.page.click('#breport .dg-open[data-sub="F1.3"]')
+    s.page.wait_for_timeout(300)
+    check('P / a leaf says what it rests on', 'budgets and timetables' in s.page.evaluate("() => document.querySelector('#breport .dg-leaf').textContent"))
+    s.page.click('#breport .dg-open[data-sub="F1.1.2"]')
+    s.page.wait_for_timeout(900)
+    check('P / a line deeper down is built on the first click', s.page.evaluate("() => window.__mockLog.map(l => l.stage)") == ['support'] and s.page.evaluate("() => document.querySelectorAll('#breport .dg-leaf').length") == 2)
+    check('P / the worked example is not saved as a build', not s.page.evaluate("() => localStorage.getItem('sequitur.v1.build')"))
+    s.close()
+
+    # Q. the tree cannot be built: the build still finishes, and every line can be opened later
+    s = Page(pw, 'Q tree errors', ARTIFACT, cfg={'construct': [{'json': EX}], 'support': [{'error': 'upstream_error'}]})
+    s.build_mode()
+    s.start(THESIS)
+    st = s.settle()
+    s.expect(st, error=None, saved=True, sheets=[OK] * 4, cruxBlocks=3, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:fail'], progressTitle='This build finished, but one step did not')
+    check('Q / every line offers to build what is under it', s.page.evaluate("() => [...document.querySelectorAll('#breport .branch-toggle')].map(b => b.textContent)") == ['Build the argument for this line'] * 11)
+    s.close()
+
+    # R. an argument under a line that still does not follow after its rewrite is not shown
+    s = Page(pw, 'R tree, and an argument that never follows', ARTIFACT, cfg={'construct': [{'json': EX}], 'support': [{'json': {'supports': [dict(half, id='F1.2', leaf=False)] + [LEAF(i) for i in IDS if i != 'F1.2']}}],
+                                                                                    'mend': [{'json': {'arguments': [dict(half, id='F1.2')]}}]})
+    s.build_mode()
+    s.start(THESIS)
+    st = s.settle()
+    s.expect(st, error=None, stages=['write:done', 'test:done', 'mend:skip', 'referee:done', 'cross:done', 'support:done'], calls=['construct:complex', 'referee:complex', 'support:complex', 'mend:complex'])
+    s.page.click('#breport [data-sub="F1.2"]')
+    s.page.wait_for_timeout(300)
+    t = s.page.evaluate(TREE)
+    check('R / the line says that nothing was found', t['labels']['F1.2'] == 'No argument was found for this line' and t['subs'] == 0 and any('did not pass the prover' in l for l in t['leaf']), t)
+    s.close()
+
     # H. the hosted site: the server builds the prompt, and the page sends only the thesis and the notes
     s = Page(pw, 'H hosted', BASE + '/', hosted={'construct': [{'json': broken()}], 'mend': [{'json': FIX}]})
     s.build_mode()
     s.start(THESIS, notes='Keep it short.')
     st = s.settle()
-    s.expect(st, error=None, sheets=[OK, OK, 'Valid, but a line does no work', OK], stages=['write:done', 'test:done', 'mend:done', 'referee:done', 'cross:done'])
+    s.expect(st, error=None, sheets=[OK, OK, 'Valid, but a line does no work', OK], stages=['write:done', 'test:done', 'mend:done', 'referee:done', 'cross:done', 'support:done'])
     check('H / the banner names the model', 'written by Test Model 7' in st['banner'], st['banner'])
-    check('H / the page sent its calls with the site header', [a['stage'] for a in s.asked] == ['construct', 'mend', 'mend', 'referee'] and all(a['header'] == '1' for a in s.asked), [a['stage'] for a in s.asked])
+    check('H / the page sent its calls with the site header', [a['stage'] for a in s.asked] == ['construct', 'mend', 'mend', 'referee', 'support'] and all(a['header'] == '1' for a in s.asked), [a['stage'] for a in s.asked])
     ref_args = s.asked[3]['args'][0]
     check('H / the referee is sent the sentences and not the formulas', 'ShouldEnd' not in json.dumps(ref_args) and len(ref_args['arguments']) == 4 and ref_args['arguments'][0]['lines'][0]['says'], json.dumps(ref_args)[:300])
     check('H / the report says who read the lines a second time', 'second reading by Test Model 7' in s.page.evaluate("() => document.querySelector('#breport .tally').textContent"))
@@ -438,7 +551,7 @@ const calls = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return o.prompt ? o.prompt.slice(0, 30) : o.code; })));
 """], input=recorded, capture_output=True, text=True, cwd=ROOT)
     built = json.loads(out.stdout or '[]')
-    check('H / the real route accepts every call', built == ['You are the construction stage', 'You are the mending stage of a', 'You are the mending stage of a', 'You are the referee stage of a'], built or out.stderr[-300:])
+    check('H / the real route accepts every call', built == ['You are the construction stage', 'You are the mending stage of a', 'You are the mending stage of a', 'You are the referee stage of a', 'You are the support stage of a'], built or out.stderr[-300:])
     s.close()
 
 print('\n' + ('ALL PASSED' if not fails else 'FAILED: ' + ', '.join(fails)))
