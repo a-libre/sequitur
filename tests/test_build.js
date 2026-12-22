@@ -54,7 +54,11 @@ ok('invalid has a counterexample in words', inv.countermodel && inv.countermodel
 same('syntax status', B.statusOf(built([['a', 'Rain ->']], 'Wet')), 'syntax');
 same('pending status', B.statusOf(null), 'pending');
 ok('passes', B.passes('ok') && B.passes('idle') && B.passes('connective') && !B.passes('invalid') && !B.passes('disguise') && !B.passes('inconsistent'));
-ok('needs mending', B.needsMending('invalid') && B.needsMending('idle') && B.needsMending('disguise') && !B.needsMending('ok') && !B.needsMending('connective'));
+ok('needs mending', B.needsMending('invalid') && B.needsMending('idle') && B.needsMending('disguise') && B.needsMending('connective') && !B.needsMending('ok'));
+same('a principle whose if-part ignores its variable is hollow', built([['a', 'Liked(tram)'], ['b', 'all x. (Liked(tram) -> Build(x))']], 'Build(tram)').hollow, ['b']);
+same('hollow counts as a mere link', B.statusOf(built([['a', 'Liked(tram)'], ['b', 'all x. (Liked(tram) -> Build(x))']], 'Build(tram)')), 'connective');
+same('a real principle is not hollow', built([['a', 'Liked(tram)'], ['b', 'all x. (Liked(x) -> Build(x))']], 'Build(tram)').hollow, []);
+same('two variables, both used', built([['a', 'T(k)'], ['b', 'A(k, s)'], ['c', 'all t. (all u. ((T(t) & A(t, u)) -> S(u)))']], 'S(s)').hollow, []);
 same('two consistent sets have no collision', L.findCruxes({ pro: mk([['a', 'Rain']]), con: mk([['b', 'Cold']]), system: 'S5' }).together, 'invalid');
 
 // ---- the confidence arithmetic

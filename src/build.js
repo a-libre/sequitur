@@ -68,7 +68,7 @@ var SEQ_BUILD = (function () {
     pending: ['muted', 'Checking', '\u2026', 'The prover is working on this argument.'],
     ok: ['ok', 'Valid, and every line is needed', '\u22A2', 'The conclusion follows from the numbered lines, and it stops following if any one of them is removed.'],
     idle: ['warn', 'Valid, but a line does no work', '\u22A2', 'The conclusion follows, but it would still follow without the line marked below.'],
-    connective: ['warn', 'Valid, but one line only links the rest to the conclusion', '\u22A2', 'The line marked below says no more than this: if the other lines are true, the conclusion is true. The argument is valid, but that line carries the whole dispute.'],
+    connective: ['warn', 'Valid, but one line only links the rest to the conclusion', '\u22A2', 'The line marked below is not a general principle. It only says that the conclusion holds if the other lines do. The argument is valid, but that line carries the whole dispute.'],
     invalid: ['bad', 'Does not follow', '\u22AC', 'The prover found a situation in which every line is true and the conclusion is false.'],
     unknown: ['muted', 'Not settled', '?', 'The prover could not settle this argument within its limits.'],
     syntax: ['bad', 'A formula could not be read', '!', 'At least one formula is not well formed, so the prover could not test this argument.'],
@@ -85,11 +85,11 @@ var SEQ_BUILD = (function () {
     if (c.premisesConsistent === false) return 'inconsistent';
     if (list(c.alone).length) return 'disguise';
     if (list(c.idle).length) return 'idle';
-    if (list(c.connective).length) return 'connective';
+    if (list(c.connective).length || list(c.hollow).length) return 'connective';
     return 'ok';
   }
   function passes(st) { return st === 'ok' || st === 'idle' || st === 'connective'; }
-  function needsMending(st) { return st === 'invalid' || st === 'syntax' || st === 'inconsistent' || st === 'disguise' || st === 'idle' || st === 'unknown'; }
+  function needsMending(st) { return st === 'invalid' || st === 'syntax' || st === 'inconsistent' || st === 'disguise' || st === 'idle' || st === 'connective' || st === 'unknown'; }
 
   // ------------------------------------------------------------------ the page
   function init(core) {
@@ -174,6 +174,7 @@ var SEQ_BUILD = (function () {
       if (st === 'syntax') list(c.errors).forEach(function (e) { bits.push((e.id === '__conclusion__' ? 'The thesis formula' : 'Line ' + lineNo(e.id)) + ': ' + e.message + '.'); });
       if (st === 'idle') bits.push('Lines that do no work: ' + list(c.idle).map(lineNo).join(', ') + '. Remove them, or change the argument so that they are needed.');
       if (st === 'disguise') bits.push('Line ' + list(c.alone).map(lineNo).join(', ') + ' entails the conclusion by itself.');
+      if (st === 'connective') bits.push('Line ' + list(c.connective).concat(list(c.hollow)).map(lineNo).join(', ') + ' is not a general principle. Replace it with a principle whose variable appears in its "if" part and which does not mention the named thing, and add the particular facts that the principle needs.');
       return bits.join(' ');
     }
     function mendData(failing) {
@@ -383,7 +384,7 @@ var SEQ_BUILD = (function () {
       var c = V.checks[a.id], st = statusOf(c), S0 = STATUS[st], ok = passes(st);
       var cls = S0[0] === 'muted' ? '' : S0[0];
       var errs = {}; if (c && c.ok === false) list(c.errors).forEach(function (e) { errs[e.id] = e.message; });
-      var idle = c ? list(c.idle) : [], conn = c ? list(c.connective) : [], alone = c ? list(c.alone) : [];
+      var idle = c ? list(c.idle) : [], conn = c ? list(c.connective).concat(list(c.hollow)) : [], alone = c ? list(c.alone) : [];
       var h = '<article class="sheet ' + cls + '" id="b-' + a.id + '"><div class="sheet-head"><p class="kicker">Argument ' + (a.side === 'for' ? 'for' : 'against') + ' the thesis' + (total > 1 ? ', ' + (idx + 1) + ' of ' + total : '') + '</p><h3>' + esc(a.title) + '</h3>' +
         '<div class="sheet-verdict"><span class="sglyph" aria-hidden="true">' + S0[2] + '</span>' + chip(S0[0], S0[1]) + (st === 'pending' ? '' : prov('machine')) + '</div>' +
         (a.idea ? '<p class="sheet-sum">' + esc(a.idea) + '</p>' : '') + '<p class="sheet-note">' + esc(S0[3]) + '</p></div><ol class="lines">';
