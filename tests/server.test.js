@@ -375,7 +375,7 @@ test('every route loads on a runtime that refuses to require() an ES module', ()
   assert.equal(out.trim(), 'ok');
 });
 
-test('build mode: the route runs the two build stages and nothing looser', () => {
+test('build mode: the route runs the three build stages and nothing looser', () => {
   const ask = require('../api/ask.js');
   const cfg = require('../server/gateway.js').config({ SEQ_MODEL: 'm/x', SEQ_FREE: 'on' }, {});
   const thesis = 'Schools should start later in the morning.';
@@ -392,6 +392,10 @@ test('build mode: the route runs the two build stages and nothing looser', () =>
   assert.equal(ask.build({ stage: 'construct', args: [{ text: thesis }, ''] }, cfg).code, 'bad_request');
   const mend = ask.build({ stage: 'mend', args: [{ arguments: [{ id: 'F1', problem: 'Not valid.' }] }] }, cfg);
   assert.ok(mend.prompt.startsWith('You are the mending stage') && mend.prompt.includes('"id": "F1"'));
+  const ref = ask.build({ stage: 'referee', args: [{ arguments: [{ id: 'F1', lines: [{ id: 'F1.1', says: 'A line.' }] }] }] }, cfg);
+  assert.ok(ref.prompt.startsWith('You are the referee stage') && ref.prompt.includes('"id": "F1.1"'));
+  assert.equal(ask.build({ stage: 'referee', args: ['free text'] }, cfg).code, 'bad_request');
+  assert.equal(ask.build({ stage: 'referee', args: [] }, cfg).code, 'bad_request');
   assert.equal(ask.build({ stage: 'mend', args: ['free text'] }, cfg).code, 'bad_request');
   assert.equal(ask.build({ stage: 'mend', args: [{ blob: 'x'.repeat(160000) }] }, cfg).code, 'prompt_too_large');
 });

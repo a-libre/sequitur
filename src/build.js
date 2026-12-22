@@ -22,6 +22,7 @@ var SEQ_BUILD = (function () {
   // ------------------------------------------------------------------ shapes
   var KINDS = ['fact', 'principle', 'value', 'definition'];
   var RATINGS = ['uncontroversial', 'plausible', 'contestable', 'doubtful'];
+  var VERDICTS = ['holds', 'contestable', 'fails'];
   var RATE = { uncontroversial: ['ok', 'Uncontroversial'], plausible: ['ok', 'Plausible'], contestable: ['warn', 'Contestable'], doubtful: ['bad', 'Doubtful'] };
   var START_CONF = { uncontroversial: 95, plausible: 80, contestable: 60, doubtful: 35 };
   var KIND_LABEL = { fact: 'Fact', principle: 'Principle', value: 'Value', definition: 'Definition' };
@@ -55,7 +56,7 @@ var SEQ_BUILD = (function () {
   function normArg(a, id, side, clean) {
     if (!a || typeof a !== 'object') return null;
     var prem = list(a.premises).slice(0, 6).map(function (p, k) {
-      return { id: id + '.' + (k + 1), reading: s(p && p.reading), formula: (clean || s)(p && p.formula), kind: pick(p && p.kind, KINDS, 'principle'),
+      return { id: id + '.' + (k + 1), reading: s(p && p.reading), short: s(p && p.short).slice(0, 120), formula: (clean || s)(p && p.formula), kind: pick(p && p.kind, KINDS, 'principle'),
         rating: pick(p && p.rating, RATINGS, 'contestable'), objection: s(p && p.objection) };
     }).filter(function (p) { return p.reading && p.formula; });
     if (!prem.length) return null;
@@ -89,12 +90,35 @@ var SEQ_BUILD = (function () {
     return 'ok';
   }
   function passes(st) { return st === 'ok' || st === 'idle' || st === 'connective'; }
+
+  /* The referee is a second reading that looks for false lines. An argument with a line that fails is set apart. */
+  function rejected(a) { return list(a && a.premises).some(function (p) { return p.verdict === 'fails'; }); }
+  /* Writes the referee's findings onto the lines of these arguments. Returns how many lines it judged. */
+  function applyReferee(raw, args) {
+    var by = {}, n = 0;
+    list(raw && raw.lines).forEach(function (x) { if (x && x.id) by[s(x.id)] = x; });
+    list(args).forEach(function (a) {
+      a.premises.forEach(function (p) {
+        var x = by[p.id]; if (!x) return;
+        var v = pick(x.verdict, VERDICTS, 'contestable'), r = pick(x.rating, RATINGS, v === 'holds' ? 'plausible' : 'contestable');
+        if (v === 'fails') r = 'doubtful';
+        else if (v === 'contestable' && (r === 'uncontroversial' || r === 'plausible')) r = 'contestable';
+        p.verdict = v; p.rating = r; p.by = 'referee';
+        p.counter = s(x.counterexample); p.repair = v === 'fails' ? s(x.repair) : '';
+        if (s(x.objection)) p.objection = s(x.objection);
+        n++;
+      });
+    });
+    return n;
+  }
   function needsMending(st) { return st === 'invalid' || st === 'syntax' || st === 'inconsistent' || st === 'disguise' || st === 'idle' || st === 'connective' || st === 'unknown'; }
 
   // ------------------------------------------------------------------ the page
   function init(core) {
     var $ = core.$, esc = core.esc, S = core.S, LS_KEY = 'sequitur.v1.build';
-    var V = { B: null, checks: {}, crux: {}, stages: [], saved: null, open: {}, tick: null };
+    var VIEW_KEY = 'sequitur.v1.bview';
+    var V = { B: null, checks: {}, crux: {}, stages: [], saved: null, open: {}, tick: null, view: 'summary' };
+    try { if (localStorage.getItem(VIEW_KEY) === 'detail') V.view = 'detail'; } catch (e) { /* storage is optional */ }
     var host = $('#breport'), tabs = $('#btabs'), prog = $('#bprogress');
 
     function chip(cls, text) { return core.chip(cls, text); }
@@ -108,8 +132,9 @@ var SEQ_BUILD = (function () {
     }
     function ordinal(n) { return ['first', 'second', 'third', 'fourth'][n] || String(n + 1); }
     function sideArgs(side) { return V.B.args.filter(function (a) { return a.side === side; }); }
+    function keptArgs(side) { return sideArgs(side).filter(function (a) { return !rejected(a); }); }
     function argName(a) {
-      var xs = sideArgs(a.side), i = xs.indexOf(a);
+      var xs = rejected(a) ? sideArgs(a.side) : keptArgs(a.side), i = xs.indexOf(a);
       return (xs.length > 1 ? 'the ' + ordinal(i) + ' argument ' : 'the argument ') + (a.side === 'for' ? 'for' : 'against');
     }
     function lineNo(pid) { return pid.split('.')[1]; }
@@ -138,7 +163,9 @@ var SEQ_BUILD = (function () {
       V.B.args.forEach(function (a) { if (!only || only.indexOf(a.id) >= 0) chain = chain.then(function () { return checkArg(a); }); });
       return chain;
     }
-    function passing(side) { return sideArgs(side).filter(function (a) { return passes(statusOf(V.checks[a.id])); }); }
+    function validArgs(side) { return sideArgs(side).filter(function (a) { return passes(statusOf(V.checks[a.id])); }); }
+    // the arguments that the report relies on: valid, and with no line knocked down by the referee
+    function passing(side) { return validArgs(side).filter(function (a) { return !rejected(a); }); }
     function findCruxes() {
       var B = V.B, chain = Promise.resolve();
       V.crux = {};
@@ -159,6 +186,7 @@ var SEQ_BUILD = (function () {
       { k: 'write', label: 'Write arguments for and against', whoFn: function () { return who(); } },
       { k: 'test', label: 'Test each argument with the prover', whoFn: function () { return 'this page'; } },
       { k: 'mend', label: 'Rewrite the arguments that failed, up to twice', whoFn: function () { return who() + ', tested again by this page'; } },
+      { k: 'referee', label: 'Challenge every line, and rewrite an argument if a line falls', whoFn: function () { return who() + ', in a second reading'; } },
       { k: 'cross', label: 'Find where the two sides collide', whoFn: function () { return 'this page'; } }
     ];
     function setStage(k, state, note) {
@@ -168,6 +196,78 @@ var SEQ_BUILD = (function () {
       if (state === 'done' || state === 'fail' || state === 'stop' || state === 'skip') st.t1 = Date.now();
       st.state = state; st.note = note || '';
       renderProgress();
+    }
+    function noteStage(k, note) { var st = V.stages.filter(function (x) { return x.k === k; })[0]; if (st) { st.note = note; renderProgress(); } }
+    function refereeData(args) {
+      var B = V.B;
+      return {
+        thesis: B.thesis.reading,
+        arguments: args.map(function (a) {
+          return { id: a.id, side: a.side === 'for' ? 'for the thesis' : 'against the thesis', concludes: a.side === 'for' ? B.thesis.reading : (B.thesis.denial || 'It is not the case that: ' + B.thesis.reading),
+            lines: a.premises.map(function (p) { return { id: p.id, kind: p.kind, says: p.reading }; }) };
+        })
+      };
+    }
+    function reviseData(weak) {
+      var B = V.B;
+      return {
+        thesis: { reading: B.thesis.reading, formula: B.thesis.formula },
+        vocabulary: B.vocabulary,
+        arguments: weak.map(function (a) {
+          var bad = a.premises.filter(function (p) { return p.verdict === 'fails'; });
+          return { id: a.id, side: a.side, must_entail: conclusionOf(B, a), title: a.title, premises: a.premises.map(function (p) { return { reading: p.reading, formula: p.formula }; }),
+            problem: 'The prover accepts this argument, but the referee rejected it. ' + bad.map(function (p) {
+              return 'Line ' + lineNo(p.id) + ' fails' + (p.counter ? ': ' + p.counter : '.') + (p.objection && p.objection !== p.counter ? ' ' + p.objection : '') + (p.repair ? ' Suggested repair: ' + p.repair : '');
+            }).join(' ') };
+        })
+      };
+    }
+    /* The second reading. A failure here is not fatal: the arguments stand with the ratings their writer gave them. */
+    function challenge(B, tier, alive) {
+      var cands = B.args.filter(function (a) { return passes(statusOf(V.checks[a.id])); });
+      if (!cands.length) { setStage('referee', 'skip', 'No argument passed the prover, so there was nothing to challenge.'); return Promise.resolve(); }
+      setStage('referee', 'run');
+      return core.ask('referee', [refereeData(cands)], { tier: tier }).then(function (raw) {
+        alive();
+        if (!applyReferee(raw, cands)) throw { code: 'invalid_json' };
+        B.refereed = true; render();
+        var weak = cands.filter(rejected);
+        if (!weak.length) { setStage('referee', 'done', 'No line was knocked down.'); return null; }
+        noteStage('referee', plural(weak.length, 'argument has', 'arguments have') + ' a line with a clear counterexample. Rewriting.');
+        var before = {};
+        weak.forEach(function (a) { before[a.id] = { arg: a, check: V.checks[a.id] }; });
+        var restore = function (id) { var now = B.args.filter(function (x) { return x.id === id; })[0]; B.args[B.args.indexOf(now)] = before[id].arg; V.checks[id] = before[id].check; };
+        return core.ask('mend', [reviseData(weak)], { tier: tier }).then(function (raw2) {
+          alive();
+          var changed = applyMend(raw2, weak);
+          return checkAll(changed).then(function () {
+            alive();
+            // a rewrite that the prover does not accept is thrown away, and the first version stays, set apart
+            var fresh = [];
+            changed.forEach(function (id) {
+              if (statusOf(V.checks[id]) === 'ok') fresh.push(B.args.filter(function (x) { return x.id === id; })[0]);
+              else restore(id);
+            });
+            if (fresh.length) B.revised = true;
+            render();
+            if (!fresh.length) return null;
+            return core.ask('referee', [refereeData(fresh)], { tier: tier }).then(function (raw3) {
+              alive();
+              // a rewrite that was not read a second time cannot be relied on, so the first version comes back
+              if (!applyReferee(raw3, fresh)) fresh.forEach(function (a) { restore(a.id); });
+            });
+          });
+        }).catch(function (e) {
+          if (core.isCancel(e) || (e && e.code === 'cancelled')) throw e;
+          Object.keys(before).forEach(function (id) { var now = B.args.filter(function (x) { return x.id === id; })[0]; if (now !== before[id].arg && !now.premises.some(function (p) { return p.by === 'referee'; })) restore(id); });
+        }).then(function () {
+          var out = B.args.filter(function (a) { return passes(statusOf(V.checks[a.id])) && rejected(a); }).length;
+          setStage('referee', 'done', (B.revised ? 'Rewrote ' + plural(weak.length, 'argument', 'arguments') + '. ' : '') + (out ? plural(out, 'argument', 'arguments') + ' still ' + (out === 1 ? 'rests' : 'rest') + ' on a line with a counterexample, and ' + (out === 1 ? 'is' : 'are') + ' set apart.' : 'Every argument now survives the challenge.'));
+        });
+      }).catch(function (e) {
+        if (core.isCancel(e) || (e && e.code === 'cancelled')) throw e;
+        setStage('referee', 'fail', 'The second reading did not finish. The lines carry the ratings their writer gave them.');
+      });
     }
     function problemText(a) {
       var c = V.checks[a.id], st = statusOf(c), bits = [STATUS[st][3]];
@@ -262,6 +362,9 @@ var SEQ_BUILD = (function () {
         });
       }).then(function () {
         alive();
+        return challenge(B, tier, alive);
+      }).then(function () {
+        alive();
         setStage('cross', 'run'); render();
         return findCruxes();
       }).then(function () {
@@ -330,7 +433,7 @@ var SEQ_BUILD = (function () {
       var B = V.B, shown = B && B.source === 'live' && V.stages.length && (S.running || V.stages.some(function (x) { return x.state === 'fail' || x.state === 'stop'; }));
       prog.hidden = !shown;
       if (!shown) { prog.innerHTML = ''; return; }
-      var h = '<div class="phead"><h2 class="sec-title">' + (S.running ? 'Building the arguments' : 'This build did not finish') + '</h2>' + (S.running ? '<button type="button" class="btn small ghost" data-build="stop">Stop</button>' : '') + '</div><ol class="stages">';
+      var h = '<div class="phead"><h2 class="sec-title">' + (S.running ? 'Building the arguments' : B.finishedAt ? 'This build finished, but one step did not' : 'This build did not finish') + '</h2>' + (S.running ? '<button type="button" class="btn small ghost" data-build="stop">Stop</button>' : '') + '</div><ol class="stages">';
       V.stages.forEach(function (st, i) {
         var d = STAGES[i], cls = st.state === 'skip' ? 'done' : st.state, mark = st.state === 'done' || st.state === 'skip' ? '\u2713' : st.state === 'fail' ? '!' : st.state === 'stop' ? '\u2013' : st.state === 'run' ? '' : String(i + 1);
         var time = st.state === 'run' ? core.secs(Date.now() - st.t0) : (st.t1 && st.t0 ? core.secs(st.t1 - st.t0) : '');
@@ -342,26 +445,107 @@ var SEQ_BUILD = (function () {
     function renderReport() {
       var B = V.B;
       if (!B || !B.thesis) { host.innerHTML = ''; return; }
-      host.innerHTML = renderBanner(B) + renderThesis(B) + renderSide(B, 'for') + renderSide(B, 'against') + renderCruxes(B) + renderCaveats(B) + renderExport();
+      host.innerHTML = renderBanner(B) + renderSwitch() +
+        (V.view === 'summary' ? renderDigest(B) : renderThesis(B) + renderSide(B, 'for') + renderSide(B, 'against') + renderCruxes(B) + renderCaveats(B)) + renderExport();
+    }
+    function renderSwitch() {
+      var b = function (k, label) { return '<button type="button" class="seg" data-view-to="' + k + '" aria-pressed="' + (V.view === k ? 'true' : 'false') + '">' + label + '</button>'; };
+      return '<div class="viewswitch"><div class="segs" role="group" aria-label="How much of the result to show">' + b('summary', 'Summary') + b('detail', 'Full detail') + '</div></div>';
+    }
+    function setView(k, argId) {
+      V.view = k === 'detail' ? 'detail' : 'summary';
+      try { localStorage.setItem(VIEW_KEY, V.view); } catch (e) { /* storage is optional */ }
+      if (argId) { var a = V.B.args.filter(function (x) { return x.id === argId; })[0]; if (a && rejected(a)) V.open['out-' + a.side] = true; }
+      renderReport();
+      var target = argId ? document.getElementById('b-' + argId) : host;
+      if (target) target.scrollIntoView({ behavior: argId ? 'auto' : 'smooth', block: 'start' });
+    }
+
+    // ---------------------------------------------------------------- the summary: one small diagram per argument
+    var RANK = { uncontroversial: 0, plausible: 1, contestable: 2, doubtful: 3 };
+    function brief(p) { return p.short || p.reading; }
+    function digestCard(B, a) {
+      var c = V.checks[a.id], st = statusOf(c), ok = passes(st), gone = rejected(a), idle = c ? list(c.idle) : [];
+      var worst = -1, weakest = null;
+      a.premises.forEach(function (p) { if (RANK[p.rating] > worst) { worst = RANK[p.rating]; weakest = p; } });
+      if (worst < 2 || a.premises.length < 2) weakest = null;
+      var h = '<article class="dg-card' + (gone ? ' gone' : !ok && st !== 'pending' ? ' failed' : '') + '"><h4>' + esc(a.title) + '</h4><ol class="dg-lines">';
+      a.premises.forEach(function (p) {
+        var r = RATE[p.rating], fell = p.verdict === 'fails';
+        h += '<li class="' + (fell ? 'bad' : r[0]) + '"><span class="dg-dot" aria-hidden="true"></span><span class="dg-t">' + esc(brief(p)) +
+          '<span class="sr"> (' + esc(fell ? 'does not survive' : r[1].toLowerCase()) + ')</span>' +
+          (fell ? '<span class="dg-flag bad">falls</span>' : p === weakest && !gone ? '<span class="dg-flag">weakest line</span>' : '') +
+          (idle.indexOf(p.id) >= 0 ? '<span class="dg-flag">does no work</span>' : '') + '</span>' +
+          (fell && p.counter ? '<span class="dg-counter">' + esc(p.counter) + '</span>' : '') + '</li>';
+      });
+      h += '</ol><p class="dg-so"><span class="dg-mark" aria-hidden="true">\u2234</span><span>' + (a.side === 'for' ? 'The thesis is true.' : 'The thesis is false.') + '</span></p>';
+      var verdict = st === 'pending' ? chip('muted', 'Checking') : gone ? chip('bad', 'Valid, but a line falls') : ok ? chip('ok', 'Valid') : chip(STATUS[st][0], STATUS[st][1]);
+      return h + '<div class="dg-foot">' + verdict + '<button type="button" class="dg-more" data-view-to="detail" data-arg="' + a.id + '">Detail</button></div></article>';
+    }
+    function digestClashes() {
+      var seen = {}, out = [], wholes = 0, pairs = 0;
+      passing('for').forEach(function (f) {
+        passing('against').forEach(function (g) {
+          var r = V.crux[f.id + '|' + g.id]; if (!r || r.together !== 'valid') return;
+          pairs++;
+          if (r.clashes.length) r.clashes.forEach(function (pr) { var k = pr.join('|'); if (!seen[k]) { seen[k] = 1; out.push({ kind: 'pair', ids: pr }); } });
+          else if (r.core && r.core.length < f.premises.length + g.premises.length) { var k2 = r.core.join('|'); if (!seen[k2]) { seen[k2] = 1; out.push({ kind: 'core', ids: r.core }); } }
+          else wholes++;
+        });
+      });
+      return { items: out.slice(0, 3), wholes: wholes, pairs: pairs };
+    }
+    function digestLine(pid) {
+      var p = premise(pid), a = argOf(pid);
+      return '<div class="dg-vs-side ' + a.side + '"><span class="lbl">' + (a.side === 'for' ? 'For' : 'Against') + ' \u00B7 ' + esc(a.title) + '</span><p>' + esc(brief(p)) + '</p></div>';
+    }
+    function renderDigest(B) {
+      var c = counts(B);
+      var col = function (side) {
+        var xs = sideArgs(side), kept = xs.filter(function (a) { return !rejected(a); }), out = xs.filter(rejected);
+        return '<div class="dg-col ' + side + '"><h3 class="dg-side">' + (side === 'for' ? 'For' : 'Against') + '</h3>' +
+          (xs.length ? kept.concat(out).map(function (a) { return digestCard(B, a); }).join('') : '<p class="dg-none">No argument was written for this side.</p>') + '</div>';
+      };
+      var h = '<section class="digest" aria-label="Summary"><div class="dg-thesis"><p class="kicker">Thesis</p><h2 class="vlabel">' + esc(B.thesis.reading) + '</h2>' +
+        '<p class="vhead"><mark>A valid argument shows what a thesis costs. It does not show that the thesis is true.</mark></p></div>' +
+        '<div class="dg-cols">' + col('for') + col('against') + '</div>';
+      var k = digestClashes();
+      h += '<div class="dg-clash"><p class="kicker">Where the two sides clash</p>';
+      if (c.pending || (c.f && c.g && !k.pairs && S.running)) h += '<p class="dg-note">The prover is still working.</p>';
+      else if (!c.f || !c.g) h += '<p class="dg-note">There is no argument left standing on ' + (!c.f && !c.g ? 'either side' : !c.f ? 'the side for the thesis' : 'the side against the thesis') + ', so nothing collides.</p>';
+      else if (!k.items.length) h += '<p class="dg-note">No single pair of lines clashes. Each argument for the thesis rules out each argument against it only as a whole.</p>';
+      else {
+        k.items.forEach(function (it) {
+          h += it.kind === 'pair' ? '<div class="dg-vs">' + digestLine(it.ids[0]) + '<span class="dg-x">cannot both be true</span>' + digestLine(it.ids[1]) + '</div>'
+            : '<div class="dg-vs many"><span class="dg-x">These ' + it.ids.length + ' lines cannot all be true</span>' + it.ids.map(digestLine).join('') + '</div>';
+        });
+        h += '<p class="dg-note">' + prov('machine') + ' Whoever is right about ' + (k.items.length === 1 && k.items[0].kind === 'pair' ? 'this pair' : 'these lines') + ' wins the exchange, so this is where evidence matters most.</p>';
+      }
+      h += '</div><p class="dg-key"><span class="k ok"><span class="dg-dot"></span>few would dispute it</span><span class="k warn"><span class="dg-dot"></span>contestable</span><span class="k bad"><span class="dg-dot"></span>doubtful</span>' +
+        '<span class="k-note">Validity is machine-checked. The colour of a line is a judgment by ' + esc(who()) + '.</span></p></section>';
+      return h;
     }
     function renderBanner(B) {
       if (B.source === 'example') return '<div class="banner"><span class="banner-tag">Worked example</span><p>Claude wrote these arguments in advance for the thesis below. The prover and the arithmetic ran in your browser just now.</p></div>';
       var bits = ['Built for your thesis'];
       if (B.finishedAt && B.startedAt) bits.push('in ' + core.secs(B.finishedAt - B.startedAt));
       bits.push(B.via === 'free' || B.via === 'key' ? 'written by ' + who() : B.tier === 'complex' ? 'thorough setting' : 'quicker setting');
-      return '<div class="banner"><span class="banner-tag mine">Your build</span><p>' + esc(bits.join(', ')) + '.' + (B.mended ? ' At least one argument was rewritten after the prover rejected its first version.' : '') + '</p></div>';
+      return '<div class="banner"><span class="banner-tag mine">Your build</span><p>' + esc(bits.join(', ')) + '.' + (B.mended ? ' At least one argument was rewritten after the prover rejected its first version.' : '') +
+        (B.revised ? ' At least one argument was rewritten after the second reading found a counterexample to one of its lines.' : '') + '</p></div>';
     }
     function counts(B) {
       var f = passing('for').length, g = passing('against').length, ft = sideArgs('for').length, gt = sideArgs('against').length;
-      return { f: f, g: g, ft: ft, gt: gt, pending: B.args.some(function (a) { return !V.checks[a.id]; }) };
+      var out = validArgs('for').length + validArgs('against').length - f - g;
+      return { f: f, g: g, ft: ft, gt: gt, out: out, failed: ft + gt - f - g - out, pending: B.args.some(function (a) { return !V.checks[a.id]; }) };
     }
     function renderThesis(B) {
       var c = counts(B), c0 = V.checks[(B.args[0] || {}).id] || {};
       var tf = B.args[0] && B.args[0].side === 'for' && c0.pretty && c0.pretty.__conclusion__ ? c0.pretty.__conclusion__ : B.thesis.formula;
       var line = c.pending ? 'The prover is testing the arguments.'
-        : plural(c.f, 'argument', 'arguments') + ' for the thesis and ' + c.g + ' against it passed the prover. ' +
+        : plural(c.f, 'argument', 'arguments') + ' for the thesis and ' + c.g + ' against it passed the prover' + (B.refereed ? ' and survived a challenge to every line. ' : '. ') +
           (c.f + c.g ? 'Each of those is valid, and none of them assumes its own conclusion.' : 'None of the arguments passed, so there is nothing here to rely on.') +
-          (c.f < c.ft || c.g < c.gt ? ' ' + plural((c.ft - c.f) + (c.gt - c.g), 'argument', 'arguments') + ' did not pass, and ' + ((c.ft - c.f) + (c.gt - c.g) === 1 ? 'is' : 'are') + ' shown as failed.' : '');
+          (c.out ? ' ' + plural(c.out, 'argument is', 'arguments are') + ' valid but ' + (c.out === 1 ? 'rests' : 'rest') + ' on a line with a clear counterexample, and ' + (c.out === 1 ? 'is' : 'are') + ' set apart below.' : '') +
+          (c.failed ? ' ' + plural(c.failed, 'argument', 'arguments') + ' did not pass the prover, and ' + (c.failed === 1 ? 'is' : 'are') + ' shown as failed.' : '');
       var vocab = B.vocabulary.length ? details('vocab', 'What the symbols mean', '<dl class="vocab">' + B.vocabulary.map(function (v) { return '<div><dt>' + esc(v.symbol) + '</dt><dd>' + esc(v.meaning) + '</dd></div>'; }).join('') + '</dl>') : '';
       return '<section class="verdict thesis" aria-label="Thesis"><div class="vglyph" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="6.2" r="2.7"/><circle cx="5.4" cy="17.6" r="2.7"/><circle cx="18.6" cy="17.6" r="2.7"/></svg></div><div>' +
         '<p class="kicker">Thesis</p><h2 class="vlabel">' + esc(B.thesis.reading) + '</h2>' +
@@ -369,7 +553,8 @@ var SEQ_BUILD = (function () {
         '<p class="vhead"><mark>A valid argument shows what a thesis costs. It does not show that the thesis is true.</mark></p>' +
         '<p class="vexp">' + esc(line) + '</p>' +
         '<dl class="tally"><div><dt>' + prov('machine') + '</dt><dd>Validity, whether each line is needed, consistency, where the sides collide, and the confidence arithmetic.</dd></div>' +
-        '<div><dt>' + prov('judged') + '</dt><dd>The lines themselves, their ratings and the objections, written by ' + esc(who()) + '.</dd></div></dl>' +
+        '<div><dt>' + prov('judged') + '</dt><dd>' + (B.refereed ? 'The lines themselves, written by ' + esc(who()) + '. Their ratings, objections and counterexamples come from a second reading by ' + esc(who()) + ', which was told to knock the lines down.'
+          : 'The lines themselves, their ratings and the objections, written by ' + esc(who()) + '.') + '</dd></div></dl>' +
         vocab + '</div></section>';
     }
     function renderSide(B, side) {
@@ -377,7 +562,14 @@ var SEQ_BUILD = (function () {
       if (!xs.length) return '';
       var h = '<section class="block"><h2 class="sec-title">' + (side === 'for' ? 'The case for the thesis' : 'The case against the thesis') + '</h2><p class="sec-lead">' +
         (side === 'for' ? 'To accept the thesis by one of these routes, you have to accept every numbered line of it.' : 'These arguments conclude that the thesis is false. To reject the thesis by one of these routes, you have to accept every numbered line of it.') + '</p>';
-      xs.forEach(function (a, i) { h += renderArg(B, a, i, xs.length); });
+      var kept = xs.filter(function (a) { return !rejected(a); }), out = xs.filter(rejected);
+      kept.forEach(function (a, i) { h += renderArg(B, a, i, kept.length); });
+      if (out.length) {
+        var body = '<p class="sec-lead">' + (out.length === 1 ? 'This argument is' : 'These arguments are') + ' valid, but the second reading found a clear counterexample to a line, and a rewrite did not fix it. A valid argument with a false line shows nothing, so ' + (out.length === 1 ? 'it is' : 'they are') + ' left out of the collisions below.</p>' +
+          out.map(function (a, i) { return renderArg(B, a, i, out.length); }).join('');
+        h += kept.length ? details('out-' + side, plural(out.length, 'argument', 'arguments') + ' that did not survive the challenge', body)
+          : '<p class="sec-lead"><b>No argument on this side survived the challenge.</b></p>' + body;
+      }
       return h + '</section>';
     }
     function renderArg(B, a, idx, total) {
@@ -385,8 +577,10 @@ var SEQ_BUILD = (function () {
       var cls = S0[0] === 'muted' ? '' : S0[0];
       var errs = {}; if (c && c.ok === false) list(c.errors).forEach(function (e) { errs[e.id] = e.message; });
       var idle = c ? list(c.idle) : [], conn = c ? list(c.connective).concat(list(c.hollow)) : [], alone = c ? list(c.alone) : [];
-      var h = '<article class="sheet ' + cls + '" id="b-' + a.id + '"><div class="sheet-head"><p class="kicker">Argument ' + (a.side === 'for' ? 'for' : 'against') + ' the thesis' + (total > 1 ? ', ' + (idx + 1) + ' of ' + total : '') + '</p><h3>' + esc(a.title) + '</h3>' +
+      var gone = rejected(a);
+      var h = '<article class="sheet ' + cls + '" id="b-' + a.id + '"><div class="sheet-head"><p class="kicker">' + (gone ? 'Set apart: argument ' : 'Argument ') + (a.side === 'for' ? 'for' : 'against') + ' the thesis' + (total > 1 ? ', ' + (idx + 1) + ' of ' + total : '') + '</p><h3>' + esc(a.title) + '</h3>' +
         '<div class="sheet-verdict"><span class="sglyph" aria-hidden="true">' + S0[2] + '</span>' + chip(S0[0], S0[1]) + (st === 'pending' ? '' : prov('machine')) + '</div>' +
+        (gone ? '<div class="sheet-verdict second">' + chip('bad', 'A line has a clear counterexample') + prov('judged') + '</div>' : '') +
         (a.idea ? '<p class="sheet-sum">' + esc(a.idea) + '</p>' : '') + '<p class="sheet-note">' + esc(S0[3]) + '</p></div><ol class="lines">';
       a.premises.forEach(function (p, k) {
         var pretty = c && c.pretty && c.pretty[p.id] ? c.pretty[p.id] : p.formula, r = RATE[p.rating], tags = '<span class="tag">' + KIND_LABEL[p.kind] + '</span>';
@@ -396,7 +590,9 @@ var SEQ_BUILD = (function () {
         h += '<li class="line"><span class="ln">' + (k + 1) + '</span><div><p class="reading">' + esc(p.reading) + '</p>' +
           '<p class="formula' + (errs[p.id] ? ' err' : '') + '">' + (errs[p.id] ? '<span class="raw">' + esc(p.formula) + '</span>' : esc(pretty)) + '</p>' +
           (errs[p.id] ? '<p class="ferr">' + esc(errs[p.id]) + '.</p>' : '') + '<p class="tags">' + tags + '</p>' +
-          '<div class="assess">' + chip(r[0], r[1]) + prov('judged') + (p.objection ? '<p><span class="lbl">Strongest objection</span>' + esc(p.objection) + '</p>' : '') + '</div>' +
+          '<div class="assess' + (p.verdict === 'fails' ? ' fails' : '') + '">' + chip(r[0], r[1]) + (p.verdict === 'fails' ? chip('bad', 'Does not survive') : '') + prov('judged') +
+          (p.counter ? '<p><span class="lbl">Counterexample</span>' + esc(p.counter) + '</p>' : '') +
+          (p.objection && p.objection !== p.counter ? '<p><span class="lbl">Strongest objection</span>' + esc(p.objection) + '</p>' : '') + '</div>' +
           (ok && idle.indexOf(p.id) < 0 ? '<div class="conf"><label for="conf-' + p.id + '">Your confidence in this line</label><input type="range" id="conf-' + p.id + '" min="0" max="100" step="5" value="' + conf(p) + '" data-conf="' + p.id + '"><output for="conf-' + p.id + '">' + conf(p) + '%</output></div>' : '') +
           '</div></li>';
       });
@@ -425,7 +621,7 @@ var SEQ_BUILD = (function () {
       var fs = passing('for'), gs = passing('against');
       var h = '<section class="block"><h2 class="sec-title">Where the two sides collide</h2>';
       if (B.args.some(function (a) { return !V.checks[a.id]; })) return h + '<p class="sec-lead">The prover is still testing the arguments.</p></section>';
-      if (!fs.length || !gs.length) return h + '<p class="sec-lead">This needs at least one passing argument on each side. ' + (!fs.length && !gs.length ? 'Neither side has one.' : !fs.length ? 'The case for has none.' : 'The case against has none.') + '</p></section>';
+      if (!fs.length || !gs.length) return h + '<p class="sec-lead">This needs at least one argument on each side that is valid and has no line knocked down. ' + (!fs.length && !gs.length ? 'Neither side has one.' : !fs.length ? 'The case for has none.' : 'The case against has none.') + '</p></section>';
       h += '<p class="sec-lead">An argument for the thesis and an argument against it cannot both have all their lines true. The prover finds the smallest group of lines that cannot stand together. That group is what the disagreement is about.</p><ul class="over">';
       var wholes = [], shown = 0;
       fs.forEach(function (f) {
@@ -469,6 +665,7 @@ var SEQ_BUILD = (function () {
         '<li>The prover\u2019s results are exact for the formulas shown. Whether a formula says what its sentence says is a judgment, which is why both are displayed.</li>' +
         '<li>A valid argument can have false lines. These arguments show what follows from what. They do not show which side is right.</li>' +
         '<li>' + esc(cap(who())) + ' wrote the lines, and could have written others. A stronger argument for either side may exist.</li>' +
+        (B.refereed ? '<li>The second reading is a judgment too. It can miss a counterexample, and it can reject a line that is in fact true. Read the counterexamples and decide for yourself.</li>' : '') +
         '<li>The confidence figures are floors. They say how low the conclusion can go, given your numbers. They do not say how likely it is.</li></ul></section>';
     }
     function renderExport() {
@@ -485,9 +682,10 @@ var SEQ_BUILD = (function () {
         xs.forEach(function (a, i) {
           var c = V.checks[a.id], st = statusOf(c);
           L.push('### ' + (i + 1) + '. ' + a.title, '', '[machine] ' + STATUS[st][1] + '. ' + STATUS[st][3], '');
+          if (rejected(a)) L.push('[judged] Set apart: a line of this argument has a clear counterexample.', '');
           if (a.idea) L.push(a.idea, '');
           a.premises.forEach(function (p, k) {
-            L.push((k + 1) + '. ' + p.reading, '   - `' + (c && c.pretty && c.pretty[p.id] ? c.pretty[p.id] : p.formula) + '`', '   - [judged] ' + RATE[p.rating][1] + '. ' + (p.objection ? 'Strongest objection: ' + p.objection : ''));
+            L.push((k + 1) + '. ' + p.reading, '   - `' + (c && c.pretty && c.pretty[p.id] ? c.pretty[p.id] : p.formula) + '`', '   - [judged] ' + RATE[p.rating][1] + '.' + (p.verdict === 'fails' ? ' Does not survive.' : '') + (p.counter ? ' Counterexample: ' + p.counter : '') + (p.objection && p.objection !== p.counter ? ' Strongest objection: ' + p.objection : ''));
           });
           L.push('', 'Therefore: ' + (side === 'for' ? B.thesis.reading : (B.thesis.denial || 'It is not the case that: ' + B.thesis.reading)), '');
           if (passes(st)) L.push('[machine] With confidences of ' + neededPremises(a).map(function (p) { return conf(p) + '%'; }).join(', ') + ' in the lines, logic alone guarantees at least ' + pct(floorFor(a)) + ' for this conclusion.', '');
@@ -523,6 +721,8 @@ var SEQ_BUILD = (function () {
     host.addEventListener('change', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-conf') && V.B && V.B.source === 'live') save(); });
     host.addEventListener('toggle', function (e) { var k = e.target && e.target.getAttribute && e.target.getAttribute('data-key'); if (k) V.open[k] = e.target.open; }, true);
     host.addEventListener('click', function (e) {
+      var v = e.target.closest ? e.target.closest('[data-view-to]') : null;
+      if (v) { setView(v.getAttribute('data-view-to'), v.getAttribute('data-arg')); return; }
       var b = e.target.closest ? e.target.closest('[data-build="copy"]') : null; if (!b) return;
       var text = markdown(), msg = $('#bcopy-msg');
       var done = function (ok) { msg.textContent = ok ? 'Copied.' : 'Copying is blocked here. Select the text of the page instead.'; };
@@ -536,10 +736,10 @@ var SEQ_BUILD = (function () {
     prog.addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-build="stop"]') : null; if (b) stop(); });
 
     V.saved = loadSaved();
-    return { run: run, stop: stop, show: show, showExample: showExample, start: function () { return showStart(true); }, markdown: markdown, state: V, limits: { min: MIN_THESIS, max: MAX_THESIS } };
+    return { run: run, stop: stop, show: show, showExample: showExample, start: function () { return showStart(true); }, markdown: markdown, state: V, limits: { min: MIN_THESIS, max: MAX_THESIS }, setView: setView };
   }
 
   return { floorOf: floorOf, jointIfIndependent: jointIfIndependent, coherent: coherent, normalize: normalize, statusOf: statusOf, passes: passes,
-    needsMending: needsMending, conclusionOf: conclusionOf, START_CONF: START_CONF, init: init };
+    needsMending: needsMending, conclusionOf: conclusionOf, START_CONF: START_CONF, rejected: rejected, applyReferee: applyReferee, init: init };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_BUILD;

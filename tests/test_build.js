@@ -94,5 +94,31 @@ ok('construct without notes has no notes block', !P.construct('Schools should st
 const pm = P.mend({ arguments: [{ id: 'F1' }] });
 ok('mend names the stage and carries the data', pm.indexOf('You are the mending stage') === 0 && pm.includes('"id": "F1"'));
 
+// ---- the referee
+const pr = P.referee({ arguments: [{ id: 'F1' }] });
+ok('referee names the stage and carries the data', pr.indexOf('You are the referee stage') === 0 && pr.includes('"id": "F1"'));
+ok('mend explains a rejection by the referee', pm.includes('If the referee found the problem'));
+ok('the writer is told that principles will be attacked', pc.includes('A referee will attack every principle'));
+const rf = B.normalize(JSON.parse(JSON.stringify(EX))).args;
+ok('no argument is rejected before a second reading', !rf.some(B.rejected));
+const judged = B.applyReferee({ lines: [
+  { id: 'F1.1', verdict: 'holds', rating: 'uncontroversial', counterexample: '', objection: 'None of weight.' },
+  { id: 'F1.2', verdict: 'fails', rating: 'plausible', counterexample: ' Cars are a case. ', objection: 'Too sweeping.', repair: 'Narrow it.' },
+  { id: 'F2.1', verdict: 'contestable', rating: 'plausible', counterexample: '', objection: '' },
+  { id: 'F2.2', verdict: 'nonsense', rating: 'nonsense' },
+  { id: 'Z9.9', verdict: 'fails' }, null
+] }, rf);
+same('the referee judged four lines', judged, 4);
+const ln = (id) => rf.map((a) => a.premises).flat().find((x) => x.id === id);
+same('a line that holds keeps the rating given', [ln('F1.1').verdict, ln('F1.1').rating, ln('F1.1').by], ['holds', 'uncontroversial', 'referee']);
+same('a line that fails is doubtful, whatever rating came with it', [ln('F1.2').verdict, ln('F1.2').rating, ln('F1.2').counter, ln('F1.2').repair], ['fails', 'doubtful', 'Cars are a case.', 'Narrow it.']);
+same('a contestable line cannot be rated plausible', ln('F2.1').rating, 'contestable');
+ok('an empty objection from the referee keeps the writer\'s', ln('F2.1').objection.length > 0);
+same('an unknown verdict counts as contestable', [ln('F2.2').verdict, ln('F2.2').rating], ['contestable', 'contestable']);
+ok('a line that was not judged is untouched', ln('F1.3').verdict === undefined && ln('F1.3').by === undefined);
+same('only the argument with a failed line is rejected', rf.map(B.rejected), [true, false, false, false]);
+same('an empty reply judges nothing', B.applyReferee({ lines: [] }, rf) + B.applyReferee(null, rf) + B.applyReferee({ lines: 'x' }, rf), 0);
+same('a failed line starts at the confidence of a doubtful one', B.START_CONF[ln('F1.2').rating], 35);
+
 console.log('build mode: passed ' + pass + ', failed ' + fail);
 process.exit(fail ? 1 : 0);
