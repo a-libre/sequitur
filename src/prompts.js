@@ -362,6 +362,69 @@ var SEQ_PROMPTS = (function () {
     ].join('\n');
   }
 
-  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, construct: construct, mend: mend, referee: referee, support: support, SYNTAX: SYNTAX };
+  /* ---- the plain-language brief
+   * BRIEF_STYLE is the house style for the brief. It is the one place where that style is written down:
+   * the writer is given these rules, and the README repeats them for people. */
+  var BRIEF_STYLE = [
+    '1. Purpose. The brief is the argument in ordinary prose, for a reader who will not read the logic. It says what the claims say and nothing more.',
+    '2. Register. Write plainly and in an understated way, as a careful person explains an argument to a colleague. Do not try to be bold, clever, casual or persuasive. The argument speaks for itself.',
+    '3. No commentary. Do not judge the argument, praise it or doubt it. Do not write verdicts such as "That does not follow" or "This is the key point". Do not use emphasis words such as "clearly", "obviously", "of course", "simply" or "in fact". Do not ask questions and do not address the reader. Do not write "I" or "we" unless the claim itself is about "I" or "we".',
+    '4. One claim per sentence. Each sentence states one claim from the list, in full, as a complete grammatical sentence. Keep a sentence under 30 words where you can. Punctuate with commas and full stops. Do not use semicolons, colons, dashes, brackets, question marks or exclamation marks.',
+    '5. Clear reference. The reader must never have to look back to find what a word refers to. Use "it", "they", "this" or "that" only when the noun it stands for is in the same sentence and nothing else in that sentence could be meant. Otherwise repeat the noun: write "the precautions", not "they". Never begin a sentence with "It", "They", "This" or "That" standing alone.',
+    '6. One name for one thing. Once you call something "the worry", call it "the worry" every time. Do not vary a term for the sake of style.',
+    '7. Concrete words. Prefer the plain, specific word to the abstract one. Write "the alignment worry expects no serious harm from today\'s systems", not "the observation is predicted by the hypothesis". Do not use the vocabulary of logic, such as "premise", "entails", "predicate" or "formula", and do not use symbols.',
+    '8. Same strength. Say exactly as much as the claim says. Keep "all" as "all", "some" as "some", "may" as "may" and "should" as "should". A general rule stays general: word it plainly, but do not replace it with one example of it.',
+    '9. Order and links. Keep the claims in the order given, so that each conclusion comes after the claims it follows from. Begin a sentence that states a conclusion with "So" or "Therefore". Do not add other linking words that assert a connection the claims do not state.',
+    '10. Added claims. A claim with the role "added" was not stated by the author. Give it a sentence of its own that begins "The argument assumes that". Never blend an added claim into another sentence.',
+    '11. Nothing else. Do not add an introduction, a summary, an example, a qualification or a closing remark. Every sentence states at least one claim from the list, and every claim on the list is stated.'
+  ];
+
+  function brief(data) {
+    return [
+      'You are the writing stage of an argument checker. Earlier stages put an argument into formal logic, and a machine prover confirmed that the conclusion follows from the claims listed below. Write that argument as a short piece of plain prose. Do not evaluate it, and do not improve it.',
+      '',
+      'DATA:',
+      j(data),
+      '',
+      'Each claim has a "role". "stated" means the author said it. "added" means the author did not say it, and it had to be added before the conclusion would follow. "step" is a conclusion that later claims build on, and "conclusion" is the final conclusion. "follows_from" lists the claims that a step or conclusion is drawn from.',
+      'If the data has a "previous_attempt", it holds an earlier draft and a list of what was wrong with it. Write the brief again and correct every problem on the list.',
+      '',
+      'Reply with one JSON object and nothing else, in this shape:',
+      '{ "sentences": [ {"text": "one sentence of the brief", "says": ["the id of each claim this sentence states, such as A1.P1"]} ] }',
+      '',
+      'How to write the brief:',
+      BRIEF_STYLE.join('\n'),
+      '',
+      'An example of the right shape. Given a stated claim "The bridge has carried heavy trucks for forty years without damage", an added claim "Any bridge that has carried a load safely in the past will carry the same load safely in the future" and a conclusion "The bridge will carry heavy trucks safely next year", a good brief is:',
+      ' "The bridge has carried heavy trucks for forty years without damage."',
+      ' "The argument assumes that any bridge which has carried a load safely in the past will carry the same load safely in the future."',
+      ' "So the bridge will carry heavy trucks safely next year."',
+      'Do not reuse this example\'s content. Use its shape.'
+    ].join('\n');
+  }
+
+  function readback(data) {
+    return [
+      'You are the read-back stage of an argument checker. Another stage wrote an argument as plain prose. Translate each sentence of that prose into formal logic, so that a machine prover can test whether the prose is a valid argument. You have not been shown any formal version of the argument, and you must not guess at one. Translate what each sentence says.',
+      '',
+      'DATA:',
+      j(data),
+      '',
+      'Reply with one JSON object and nothing else, in this shape:',
+      '{ "formulas": [ {"n": 1, "formula": "the sentence in the formula syntax below"} ] }',
+      'Give exactly one formula for every sentence, with the same "n" as the sentence.',
+      '',
+      'Rules:',
+      '- Translate each sentence as it is written, at exactly its own strength. Do not add what a sentence leaves out, and do not drop what it says. If a sentence is general, use a quantifier. If it is about one named thing, use the name of that thing.',
+      '- Use only the symbols listed under "vocabulary" and the names listed under "names", spelled exactly as given and with the same number of arguments. Each symbol means what its "meaning" says. Do not invent a symbol or a name.',
+      '- The opening words "So", "Therefore", "Hence", "Thus", "It follows that" and "The argument assumes that" mark the role of a sentence. They are not part of what it claims, so leave them out of the formula.',
+      '- If one sentence states two claims joined by "and", join the two formulas with &.',
+      '- If the data has a "modal" field, the argument is about necessity, possibility, obligation or knowledge. Use [] and <> where a sentence speaks of them, and nowhere else.',
+      '',
+      SYNTAX
+    ].join('\n');
+  }
+
+  return { map: map, formal: formal, fix: fix, repair: repair, numbers: numbers, appraise: appraise, construct: construct, mend: mend, referee: referee, support: support, brief: brief, readback: readback, BRIEF_STYLE: BRIEF_STYLE, SYNTAX: SYNTAX };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_PROMPTS;

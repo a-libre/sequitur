@@ -24,7 +24,10 @@ var STAGES = {
   mend: ['data'],
   referee: ['data'],
   // the tree: a smaller argument under one or more lines of a built argument
-  support: ['data']
+  support: ['data'],
+  // the plain-language brief: the checked lines written as prose, then the prose read back into logic
+  brief: ['data'],
+  readback: ['data']
 };
 
 var allow = guard.limiter(gateway.config().rateMax, 10 * 60 * 1000);

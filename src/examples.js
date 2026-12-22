@@ -1,5 +1,5 @@
 /* Three worked examples. The texts were written for this page.
- * The map, formalization, added premises and appraisal were prepared by Claude ahead of time.
+ * The map, formalization, added premises, appraisal and plain-language brief were prepared by Claude ahead of time.
  * Every machine check on them runs live in the browser when the example is shown.
  */
 var SEQ_EXAMPLES = [
@@ -91,6 +91,18 @@ var SEQ_EXAMPLES = [
       claims: [
         { id: 'c1', quote: 'the team closed 120 tickets a month. After it, the team closed 96. That is a 30% collapse', what: 'The size of the fall in closed tickets.', type: 'arith', op: 'percent_change', a: '120', b: '96', reported: '30' },
         { id: 'c2', quote: '212 of them, or 61%, believe remote employees are less productive', what: 'The share of managers who hold this belief.', type: 'arith', op: 'percent_of', a: '212', b: '400', reported: '61' }
+      ]
+    },
+    // the checked argument as plain prose; each "formula" is what a second reading of the sentence gave
+    brief: {
+      sentences: [
+        { text: 'Anyone who is not watched does not work.', says: ['A1.P1'], formula: 'all x. (~Watched(x) -> ~Works(x))' },
+        { text: 'Anyone who is at home is not watched.', says: ['A1.P2'], formula: 'all x. (AtHome(x) -> ~Watched(x))' },
+        { text: 'So anyone who is at home does not work.', says: ['A1.C'], formula: 'all x. (AtHome(x) -> ~Works(x))' },
+        { text: 'A company survives only if at least one of the people the company employs works.', says: ['A2.P2'], formula: 'all c. (Survives(c) -> some x. (Employs(c, x) & Works(x)))' },
+        { text: 'The argument assumes that everyone employed by any company is at home.', says: ['A2.H1'], formula: 'all c. all x. ((Company(c) & Employs(c, x)) -> AtHome(x))' },
+        { text: 'The argument assumes that any company which cannot survive should bring its people back to the office.', says: ['A2.H2'], formula: 'all c. ((Company(c) & ~Survives(c)) -> ShouldRecall(c))' },
+        { text: 'So every company should bring its people back to the office.', says: ['A2.C'], formula: 'all c. (Company(c) -> ShouldRecall(c))' }
       ]
     },
     appraisal: {
@@ -186,6 +198,15 @@ var SEQ_EXAMPLES = [
       ]
     },
     numbers: { claims: [] },
+    brief: {
+      sentences: [
+        { text: "If Goldbach's conjecture is true, the conjecture is necessarily true, and if the conjecture is false, the conjecture is necessarily false.", says: ['A1.P1'], formula: '(G -> []G) & (~G -> []~G)' },
+        { text: 'So the conjecture is necessarily true or necessarily false.', says: ['A1.C'], formula: '[]G | []~G' },
+        { text: 'Nobody has ruled out that the conjecture is true.', says: ['A2.P2'], formula: 'NotRuledOutG' },
+        { text: 'The argument assumes that if nobody has ruled out that the conjecture is true, then it is mathematically possible for the conjecture to be true.', says: ['A2.H1'], formula: 'NotRuledOutG -> <>G' },
+        { text: "So Goldbach's conjecture is true.", says: ['A2.C'], formula: 'G' }
+      ]
+    },
     appraisal: {
       verdict: 'does_not_follow',
       headline: 'The argument is valid only if "possible" keeps one meaning throughout, and it does not.',
@@ -298,6 +319,19 @@ var SEQ_EXAMPLES = [
         { id: 'c5', quote: 'journaling group (n = 38) or the comparison group (n = 44) … t(78)', what: 'The degrees of freedom against the group sizes.', type: 'df', df: '78', n: '38', n2: '44', design: 'independent' },
         { id: 'c6', quote: 'r(36) = .41, p = .011', what: 'The p-value for the correlation between entries and score.', type: 'test', kind: 'r', df1: '36', value: '.41', p: { rel: '=', value: '.011' }, tails: null },
         { id: 'c7', quote: '27 of 38 students (71%) reported feeling more motivated', what: 'The share of journalers who reported more motivation.', type: 'arith', op: 'percent_of', a: '27', b: '38', reported: '71' }
+      ]
+    },
+    brief: {
+      sentences: [
+        { text: 'In this sample, the journaling group scored higher than the comparison group.', says: ['A1.P1'], formula: 'SampleDifference' },
+        { text: 'The difference between the groups was reported as statistically significant.', says: ['A1.P2'], formula: 'ReportedSignificant' },
+        { text: 'The argument assumes that a difference which was reported as significant is not a product of chance.', says: ['A1.H1'], formula: '(SampleDifference & ReportedSignificant) -> NotChance' },
+        { text: 'The argument assumes that the two groups were alike in everything else that affects exam scores.', says: ['A1.H2'], formula: 'GroupsComparable' },
+        { text: 'The argument assumes that if two comparable groups differ in their scores, and the difference is not a product of chance, then journaling caused the difference.', says: ['A1.H3'], formula: '(SampleDifference & NotChance & GroupsComparable) -> JournalingCauses' },
+        { text: 'So gratitude journaling causes better exam performance.', says: ['A1.C'], formula: 'JournalingCauses' },
+        { text: 'The argument assumes that if journaling raised scores for these volunteers, then journaling will raise scores for students at universities in general.', says: ['A2.H1'], formula: 'JournalingCauses -> WorksElsewhere' },
+        { text: 'The argument assumes that universities should adopt any program that raises exam scores for their students.', says: ['A2.H2'], formula: 'WorksElsewhere -> UniversitiesShouldAdopt' },
+        { text: 'So universities should adopt journaling programs.', says: ['A2.C'], formula: 'UniversitiesShouldAdopt' }
       ]
     },
     appraisal: {

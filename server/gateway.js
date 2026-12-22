@@ -29,7 +29,7 @@ function label(id) {
  *   maxOutput    SEQ_MAX_OUTPUT    the most tokens one answer may use
  *   allowModels  SEQ_ALLOW_MODELS  extra models a request may name. Honoured on preview deployments only, for model tests
  *   artifactUrl  SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative
- *   rateMax      SEQ_RATE_MAX      the most model calls one address may make in ten minutes (one check makes about six) */
+ *   rateMax      SEQ_RATE_MAX      the most model calls one address may make in ten minutes (one check makes about eight) */
 var FILE = {};
 try { FILE = require('../sequitur.config.json'); } catch (e) { /* the file is optional */ }
 
