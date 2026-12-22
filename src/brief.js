@@ -149,6 +149,7 @@ var SEQ_BRIEF = (function () {
   var NOTATION = /[\u2200\u2203\u2192\u00AC\u2227\u2228\u22A2\u25A1\u25C7]|->|<->|\b(all|some) [a-z]\. ?\(|\b[A-Z][a-z]+[A-Z][A-Za-z]*\(/;
   var BARE_START = /^(It|They|He|She)\b|^(This|That|These|Those|Such)\s+(is|are|was|were|means?|shows?|does|do|did|would|will|can|could|should|may|might|has|have|had|follows?|makes?|matters?|suggests?|implies|imply|leads?|gives?|holds?|applies|apply)\b/;
   var LINK_START = /^(So|Therefore|Hence|Thus|It follows that)\b/;
+  var FORMULAIC = /^(So,? |Therefore,? |The argument assumes that )?for (every|all|any|each)\b|\bit is not the case that\b|\bthere exists\b|\bif and only if\b|\bsuch that\b/i;
 
   /* What is wrong with a draft, in sentences the writer can act on.
    * "hard" problems make the brief wrong or uncheckable. "soft" problems make it harder to read. */
@@ -172,6 +173,7 @@ var SEQ_BRIEF = (function () {
       var em = EMPHASIS.exec(s.text); if (em) soft.push('Sentence ' + n + ' uses the emphasis phrase "' + em[0] + '". Remove it.');
       var jg = JARGON.exec(s.text); if (jg) soft.push('Sentence ' + n + ' uses the logic term "' + jg[0] + '". Use ordinary words.');
       if (NOTATION.test(s.text)) soft.push('Sentence ' + n + ' contains logic notation. Use ordinary words.');
+      if (FORMULAIC.test(s.text)) soft.push('Sentence ' + n + ' is worded like a formula. Say it the way a person would say it, and keep it exactly as strong.');
       if (/[;:()\u2014\u2013!?]/.test(s.text)) soft.push('Sentence ' + n + ' uses punctuation other than commas and full stops. Rewrite it with commas and full stops only.');
     });
     P.claims.forEach(function (c) {

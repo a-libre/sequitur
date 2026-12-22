@@ -91,6 +91,8 @@ function setup(ex) {
   ok('logic jargon is flagged', /logic term "premise"/.test(soft(draft((s) => { s[0].text = 'The first premise is that anyone who is not watched does not work.'; }))));
   ok('notation is flagged', /logic notation/.test(soft(draft((s) => { s[0].text = 'Watched(x) -> Works(x) holds for everyone.'; }))));
   ok('a dash or a question mark is flagged', /punctuation other than/.test(soft(draft((s) => { s[0].text = 'Anyone who is not watched \u2014 at home or elsewhere \u2014 does not work.'; }))));
+  ok('a sentence worded like a formula is flagged', /worded like a formula/.test(soft(draft((s) => { s[0].text = 'For every person, if the person is not watched, then the person does not work.'; }))));
+  ok('an added premise worded like a formula is flagged too', /Sentence 5 is worded like a formula/.test(soft(draft((s) => { s[4].text = 'The argument assumes that for every company and every person the company employs, the person is at home.'; }))));
   ok('a very long sentence is flagged', /longer than 40 words/.test(soft(draft((s) => { s[0].text = Array(45).fill('word').join(' ') + '.'; }))));
   ok('a conclusion needs a linking word', /Begin it with "So" or "Therefore"/.test(soft(draft((s) => { s[2].text = 'Anyone who is at home does not work.'; }))));
   ok('a conclusion placed before its reasons is flagged', /before a claim it follows from/.test(soft(draft((s) => { s.unshift(s.splice(2, 1)[0]); }))));
@@ -130,7 +132,7 @@ function setup(ex) {
   const rd = P.readback(B.readerData(plan, good));
   ok('the second reader gets the sentences and the dictionary', rd.startsWith('You are the read-back stage') && /"symbol": "ShouldRecall\(c\)"/.test(rd) && /So every company should bring/.test(rd));
   ok('the second reader is not shown the proof', !/all c\. \(Company\(c\) -> ShouldRecall\(c\)\)/.test(rd.split('Formula syntax')[0]));
-  ok('the house rules cover the points they must', [/understated/, /One claim per sentence/, /repeat the noun/i, /One name for one thing/, /The argument assumes that/, /Same strength/].every((re) => re.test(P.BRIEF_STYLE.join('\n'))));
+  ok('the house rules cover the points they must', [/understated/, /One claim per sentence/, /repeat the noun/i, /One name for one thing/, /The argument assumes that/, /Same strength/, /the way a person would say it/].every((re) => re.test(P.BRIEF_STYLE.join('\n'))));
   const cfg = { maxChars: 40000 };
   ok('the site will run the two new stages', !!ask.build({ stage: 'brief', args: [B.writerData(plan, null)] }, cfg).prompt && !!ask.build({ stage: 'readback', args: [B.readerData(plan, good)] }, cfg).prompt);
   ok('and it refuses them without their data', ask.build({ stage: 'brief', args: ['some text that is long enough to pass as a text argument, but is not data'] }, cfg).code === 'bad_request');
