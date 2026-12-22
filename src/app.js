@@ -3,6 +3,7 @@
   'use strict';
   var MAX_TEXT = 120000;
   var LS_KEY = 'sequitur.v1.last';
+  var MODE_KEY = 'sequitur.v1.mode';
   var Logic = window.SequiturLogic, Stats = window.SequiturStats, P = window.SEQ_PROMPTS, EXAMPLES = window.SEQ_EXAMPLES;
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -1012,8 +1013,14 @@
     if (!HOSTED) return;
     var st = H.status, via = $('#via'), free = !!(st && st.free);
     var tier = depth() === 'quick' ? 'default' : 'complex';
-    var t;
-    if (H.key) t = 'Your checks use your own Anthropic API key and are read by ' + KEY_MODELS[tier].label + '.';
+    var t, building = S.mode === 'build';
+    if (building) {
+      t = H.key ? 'Your builds use your own Anthropic API key, and the arguments are written by ' + KEY_MODELS[tier].label + '.'
+        : free ? 'Free builds on this site are written by ' + st.model.label + '. The free allowance is limited each month.'
+        : H.exhausted ? 'The free allowance for this month has been used up. Add your own Anthropic API key to build arguments.'
+        : 'Free builds are not available on this site right now. Add your own Anthropic API key to build arguments.';
+    }
+    else if (H.key) t = 'Your checks use your own Anthropic API key and are read by ' + KEY_MODELS[tier].label + '.';
     else if (free) t = 'Free checks on this site are read by ' + st.model.label + '. The free allowance is limited each month, and a free check reads up to ' + maxText().toLocaleString() + ' characters.';
     else if (H.exhausted) t = 'The free checks for this month have been used up. Add your own Anthropic API key to check your own text.';
     else t = 'Free checks are not available on this site right now. Add your own Anthropic API key to check your own text.';
@@ -1025,7 +1032,11 @@
     $('#depth-wrap').hidden = !H.key;
     $('#key-forget').hidden = !H.key;
     $('#key-use').textContent = H.key ? 'Replace the key' : 'Use this key';
-    $('#privacy').textContent = (H.key
+    $('#privacy').textContent = building ? (H.key
+      ? 'Your thesis is sent from your browser to Anthropic under your own key, and this site never receives it.'
+      : free ? 'Your thesis is sent to ' + st.model.label + ' through Vercel so that the arguments can be written, and this site does not store it.'
+      : '') + ' A copy of your last build is kept in this browser and nowhere else.'
+      : (H.key
       ? 'A link is read by this site. Your text is sent from your browser to Anthropic under your own key, and this site never receives it.'
       : free ? 'A link is read by this site. Your text is sent to ' + st.model.label + ' through Vercel so that it can be analysed, and this site does not store it.'
       : 'A link is read by this site.') +
@@ -1598,12 +1609,19 @@
     if (S.running || S.fetching || !BUILD && m === 'build') return;
     var box = $('#src');
     if (m !== S.mode) { S.texts[S.mode] = box.value; S.mode = m; box.value = S.texts[m]; S.error = null; $('#input-msg').hidden = true; }
+    try { localStorage.setItem(MODE_KEY, m); } catch (e) { /* storage is optional */ }
     $('#top').setAttribute('data-mode', m);
     box.placeholder = PLACEHOLDER[m];
     $('#input').setAttribute('aria-label', m === 'build' ? 'Thesis to argue for and against' : 'Text to check');
     [].forEach.call(document.querySelectorAll('#modes .mode'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mode') === m ? 'true' : 'false'); });
     updateCount();
     renderControls();
+    if (HOSTED) renderHosted();
+    else {
+      var pv = $('#privacy');
+      if (!S.privacyText) S.privacyText = pv.textContent;
+      pv.textContent = m === 'build' ? 'Your thesis is sent to Claude under your own account. A copy of your last build is kept in this browser and nowhere else.' : S.privacyText;
+    }
     if (m === 'build' && !BUILD.state.B) BUILD.start();
   }
 
@@ -1651,6 +1669,10 @@
     } else showExample('everyday');
     if (HOSTED) initHosted();
     refreshAvailability();
+    // the page reopens in the mode it was left in; a link ending in #build opens the builder
+    var wanted = null;
+    try { wanted = location.hash === '#build' ? 'build' : location.hash === '#check' ? 'check' : localStorage.getItem(MODE_KEY); } catch (e) { /* storage is optional */ }
+    if (BUILD && wanted === 'build') setMode('build');
   }
   var hot = window.claude && window.claude.hot;
   try { if (hot && hot.snapshot) hot.snapshot(function () { return { text: $('#src').value.slice(0, 200000), depth: depth() }; }); } catch (e) { /* optional */ }
