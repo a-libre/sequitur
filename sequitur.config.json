@@ -3,6 +3,18 @@
   "model": "openai/gpt-oss-120b",
   "maxChars": 40000,
   "maxOutput": 16000,
-  "allowModels": [],
+  "allowModels": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-5-mini",
+    "zai/glm-4.7",
+    "deepseek/deepseek-v3.1",
+    "google/gemini-2.5-flash",
+    "openai/gpt-4.1-mini",
+    "moonshotai/kimi-k2",
+    "anthropic/claude-haiku-5.5",
+    "anthropic/claude-sonnet-5.5",
+    "openai/gpt-5.6-luna",
+    "google/gemini-3.8-flash"
+  ],
   "artifactUrl": ""
 }
