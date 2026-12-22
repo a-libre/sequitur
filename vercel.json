@@ -8,6 +8,7 @@
   "functions": {
     "api/ask.js": { "maxDuration": 300 },
     "api/read.js": { "maxDuration": 30 },
+    "api/source.js": { "maxDuration": 300 },
     "api/status.js": { "maxDuration": 10 }
   },
   "headers": [
