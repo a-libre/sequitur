@@ -1625,11 +1625,31 @@ var SequiturLogic = (function () {
    *   alone:      premises that give the conclusion by themselves
    *   restates:   premises that say exactly what the conclusion says
    *   connective: premises that say no more than "if the other premises hold, then the conclusion holds"
+   *   hollow:     "all x" premises whose "if" part does not mention x, so they are general in form only
    */
   function checkBuilt(input) {
     var res = checkArgument(input);
-    res.alone = []; res.restates = []; res.connective = [];
+    res.alone = []; res.restates = []; res.connective = []; res.hollow = [];
     if (res.ok === false || res.verdict !== 'valid') return res;
+    // a "principle" whose variable does not appear in its "if" part is general in form only
+    input.premises.forEach(function (p) {
+      try {
+        var f = parse(p.formula), vars = [];
+        while (f.t === 'all') { vars.push(f.v); f = f.f; }
+        if (!vars.length || f.t !== 'imp') return;
+        var seen = {};
+        (function walk(g) {
+          switch (g.t) {
+            case 'atom': g.args.forEach(term); break;
+            case 'eq': term(g.a); term(g.b); break;
+            case 'not': case 'all': case 'ex': case 'box': case 'dia': walk(g.f); break;
+            case 'and': case 'or': case 'imp': case 'iff': walk(g.l); walk(g.r); break;
+          }
+          function term(t) { if (t.t === 'var') seen[t.n] = true; else if (t.args) t.args.forEach(term); }
+        })(f.l);
+        if (vars.some(function (v) { return !seen[v]; })) res.hollow.push(p.id);
+      } catch (e) { /* a formula that does not parse was reported above */ }
+    });
     var sys = input.system, ps = input.premises, conc = input.conclusion;
     ps.forEach(function (p, i) {
       if (quickEntails({ premises: [p.formula], conclusion: conc, system: sys, timeMs: 700 }) === 'valid') {

@@ -219,18 +219,21 @@ var SEQ_PROMPTS = (function () {
   // ---- build mode: a thesis in, arguments for and against it out
   var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ {"reading": "the premise as one clear full sentence", "formula": "the premise in the formula syntax below", "kind": "fact" | "principle" | "value" | "definition", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "objection": "the strongest objection to this premise, in one or two full sentences"} ]}';
   var BUILD_RULES = [
-    'How to write an argument that the prover will accept:',
-    '- Make the thesis formula one predicate applied to one named thing, such as ShouldBuild(tram_line), or one proposition letter. Use that exact name for the thing in every argument.',
-    '- Give each argument one or two particular facts about that named thing, such as CutsTraffic(tram_line), and one or two general principles written with a quantifier, such as all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a)).',
-    '- A general principle says nothing about the named thing until another premise states that the thing has the property in the principle\'s "if" part. So for every condition in a principle, a premise must state that condition of the named thing, or another principle must lead to it. This is the most common mistake: principles alone, with no particular fact, prove nothing.',
-    '- An argument against the thesis must end in the negation of the thesis formula. Two shapes do this: a fact ~Affordable(tram_line) with a principle all a. (ShouldBuild(a) -> Affordable(a)); or a fact TooCostly(tram_line) with a principle all a. (TooCostly(a) -> ~ShouldBuild(a)).',
-    '- Keep formulas simple. Avoid "some x." unless the argument needs it. Use at most two variables in a formula.',
+    'How to write arguments that the prover will accept:',
+    '- First choose the form of the thesis formula. If the thesis is about one thing (a policy, an act, a claim), use one predicate applied to one named thing, such as ShouldBuild(tram_line). If it is about all things of a kind, use a general statement, such as all x. (Lie(x) -> Wrong(x)). If it says that something of a kind exists or sometimes happens, use some x. (...), such as some x. (Lie(x) & Right(x)). Do not turn a general thesis into a claim about one example.',
+    '- An argument needs particular facts and general principles. A particular fact states a property of a named thing, such as CutsTraffic(tram_line). A general principle is written with a quantifier, such as all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a)).',
+    '- A general principle says nothing about a named thing until another premise states that the thing has the property in the principle\'s "if" part. So for every condition in a principle, a premise must state that condition of the named thing, or another principle must lead to it. Principles alone, with no particular fact, prove nothing about a named thing. This is the most common mistake.',
+    '- A principle must be general in substance. Its variable must appear in its "if" part, and it must not mention the named thing. all a. (Popular(tram_line) -> ShouldBuild(a)) is not a principle.',
+    '- Prefer arguments that pass through an intermediate idea, with two principles in a chain, such as: a fact, then all a. (CutsTraffic(a) -> ImprovesHealth(a)), then all a. (ImprovesHealth(a) -> ShouldBuild(a)). At least one argument on each side should have this depth.',
+    '- An argument against the thesis must end in the negation of the thesis formula. For a thesis ShouldBuild(tram_line), two shapes do this: a fact ~Affordable(tram_line) with a principle all a. (ShouldBuild(a) -> Affordable(a)); or a fact TooCostly(tram_line) with a principle all a. (TooCostly(a) -> ~ShouldBuild(a)). For a general thesis all x. (Lie(x) -> Wrong(x)), the negation is some x. (Lie(x) & ~Wrong(x)), so the argument needs a named counterexample: Lie(white_lie), a fact about it, and a principle that makes it not wrong.',
+    '- Make the two sides meet. The first argument against must attack the first argument for directly: one of its premises must be the plain denial of the premise of that argument which is most open to doubt, using the same symbol with ~ in front. This lets the reader see exactly where the two sides disagree.',
+    '- Keep formulas simple. Use "some x." only where the thesis or its negation needs it. Use at most two variables in a formula.',
     '- Before you answer, test each argument by hand. Put the named thing into each principle, chain the steps, and confirm that the exact conclusion comes out and that every premise was used.',
     '',
-    'A complete example of the right shape, for the thesis "The city should build the tram line":',
+    'An example of the right shape, for the thesis "The city should build the tram line":',
     ' thesis formula: ShouldBuild(tram_line)',
-    ' an argument for: CutsTraffic(tram_line) ; Affordable(tram_line) ; all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a))',
-    ' an argument against: ~Affordable(tram_line) ; all a. (ShouldBuild(a) -> Affordable(a))',
+    ' first argument for: CutsTraffic(tram_line) ; all a. (CutsTraffic(a) -> ImprovesHealth(a)) ; Affordable(tram_line) ; all a. ((ImprovesHealth(a) & Affordable(a)) -> ShouldBuild(a))',
+    ' first argument against: ~Affordable(tram_line) ; all a. (ShouldBuild(a) -> Affordable(a))',
     'Do not reuse this example\'s content. Use its shape.',
     '',
     'Rules for every argument:',
@@ -238,10 +241,10 @@ var SEQ_PROMPTS = (function () {
     '2. Use two to four premises. Every premise must be needed: if any one of them is removed, the conclusion must no longer follow.',
     '3. The premises of one argument must be consistent with each other.',
     '4. No premise may restate the thesis or its denial, and no premise may entail the conclusion by itself.',
-    '5. Do not use a premise that only says "if the other premises are true, then the conclusion is true". Reach the conclusion through a general principle that covers more than this one case.',
+    '5. Do not use a premise that only says "if the other premises are true, then the conclusion is true". Reach the conclusion through general principles that cover more than this one case.',
     '6. Each premise should be easier to accept than the thesis itself. Prefer facts that could be checked and principles that many people hold. Do not invent statistics, studies or quotations.',
     '7. Use one shared vocabulary for all the arguments on both sides, so that the same idea always has the same symbol. Do not use the modal operators [] and <>. Express "should" with a predicate.',
-    '8. "reading" is a plain sentence that says exactly what the formula says, no more and no less. "rating" is how a careful, neutral reader would receive the premise. "objection" is the one a thoughtful opponent would raise.'
+    '8. "reading" is a plain sentence that says exactly what the formula says, no more and no less. "rating" is how a careful, neutral reader would receive the premise: a sweeping principle with obvious exceptions is "doubtful". "objection" is the one a thoughtful opponent would raise.'
   ].join('\n');
 
   function construct(thesis, notes) {
