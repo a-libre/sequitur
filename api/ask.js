@@ -17,7 +17,10 @@ var STAGES = {
   formal: ['text', 'data'],
   fix: ['data'],
   repair: ['text', 'data', 'attempt'],
-  appraise: ['text', 'data']
+  appraise: ['text', 'data'],
+  // build mode: a thesis and optional notes in, then one rewrite of the arguments the prover rejected
+  construct: ['thesis', 'notes'],
+  mend: ['data']
 };
 
 var allow = guard.limiter(gateway.config().rateMax, 10 * 60 * 1000);
@@ -34,6 +37,10 @@ function build(b, cfg) {
     if (kinds[i] === 'text') {
       if (typeof a !== 'string' || a.length < 60) return { http: 400, code: 'bad_request' };
       if (a.length > cfg.maxChars) return { http: 413, code: 'too_long' };
+    } else if (kinds[i] === 'thesis') {
+      if (typeof a !== 'string' || a.trim().length < 8 || a.length > 600) return { http: 400, code: 'bad_request' };
+    } else if (kinds[i] === 'notes') {
+      if (typeof a !== 'string' || a.length > 4000) return { http: 400, code: 'bad_request' };
     } else if (kinds[i] === 'data') {
       if (!a || typeof a !== 'object') return { http: 400, code: 'bad_request' };
       data += JSON.stringify(a).length;

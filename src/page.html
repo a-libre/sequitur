@@ -59,7 +59,7 @@ header.top{position:sticky;top:0;z-index:20;background:var(--paper);background:c
   <nav><button type="button" class="navbtn" id="how-open" aria-haspopup="dialog" aria-controls="how" aria-expanded="false">How it works</button></nav>
 </div></header>
 
-<main id="top">
+<main id="top" data-mode="check">
 
 <style>
 .hero{padding:56px 0 40px}
@@ -71,10 +71,10 @@ header.top{position:sticky;top:0;z-index:20;background:var(--paper);background:c
 .lede{color:var(--muted);max-width:60ch;margin:0}
 </style>
 <section class="hero">
-  <p class="eyebrow">Argument checker</p>
+  <p class="eyebrow">A logic engine for arguments</p>
   <h1>Does the conclusion <em>follow</em>?</h1>
   <p class="rule-line" aria-hidden="true"><span>premises</span><b>&#8866;</b><span>conclusion</span></p>
-  <p class="lede">Paste a paper, an essay or a post. Sequitur writes the argument out in formal logic, tests each step with a prover, finds the premises the author left unstated, and recomputes the statistics.</p>
+  <p class="lede">Check an argument: paste a paper, an essay or a post, and Sequitur writes it out in formal logic, tests each step with a prover, finds the premises left unstated and recomputes the statistics. Or build one: state a thesis, and it writes valid arguments for it and against it.</p>
 </section>
 
 <style>
@@ -120,6 +120,22 @@ select:hover{border-color:var(--ink)}
   .filebtn{width:40px;padding:0;justify-content:center} .filebtn .txt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .bar .btn{flex:1 1 12rem;height:44px}
 }
+/* Two things Sequitur does. The page shows the parts that belong to the one chosen. */
+main[data-mode="check"] [data-view="build"],main[data-mode="build"] [data-view="check"]{display:none!important}
+.modes{display:flex;gap:22px;margin:0 0 14px;border-bottom:1px solid var(--line)}
+.mode{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 0 12px;font:400 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--soft);cursor:pointer;transition:color .3s ease,border-color .3s ease}
+.mode:hover:not(:disabled){color:var(--ink)}
+.mode[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.mode:disabled{cursor:default;opacity:.6}
+main[data-mode="build"] #src{min-height:104px}
+.notes{padding:0 24px 12px}
+.notes>summary{display:inline-flex;align-items:center;gap:.5em;cursor:pointer;padding:2px 0;font-size:14px;line-height:1.5;color:var(--accent);list-style:none;transition:color .3s ease}
+.notes>summary:hover{color:var(--ink)}
+.notes>summary::-webkit-details-marker{display:none}
+.notes>summary::before{content:"+";font:400 14px/1 var(--font-mono)}
+.notes[open]>summary::before{content:"\2212"}
+.notes textarea{display:block;margin-top:8px;min-height:84px;resize:vertical;font-size:16px;line-height:1.5}
+@media (max-width:560px){.notes{padding:0 18px 10px}}
 #input-msg,#key-msg,.note-edit{font-size:14px;line-height:1.5;color:var(--muted);border-left:2px solid var(--marker);padding-left:14px;max-width:64ch}
 #input-msg{margin:16px 0 0} #key-msg{margin:12px 0 0}
 .notice{margin:14px 0 0;padding:14px 18px;background:var(--tint);border:1px solid var(--line);border-radius:var(--radius-panel);font-size:14px;line-height:1.5;color:var(--muted)}
@@ -141,14 +157,23 @@ select:hover{border-color:var(--ink)}
 .check input:checked{background:var(--accent);border-color:var(--accent)}
 .check input:checked::after{content:"";width:9px;height:5px;border-left:2px solid var(--on-accent);border-bottom:2px solid var(--on-accent);transform:translateY(-1px) rotate(-45deg)}
 </style>
+<div class="modes" id="modes" role="group" aria-label="What Sequitur should do">
+  <button type="button" class="mode" data-mode="check" aria-pressed="true">Check an argument</button>
+  <button type="button" class="mode" data-mode="build" aria-pressed="false">Build an argument</button>
+</div>
 <section id="input" aria-label="Text to check">
   <form id="form">
     <div class="composer">
       <label class="sr" for="src">Text to check</label>
       <textarea id="src" rows="7" placeholder="Paste the text here, or a link to an article, a paper or a post." spellcheck="false"></textarea>
       <span id="count" role="status"></span>
+      <details class="notes" id="notes-wrap" data-view="build">
+        <summary>Add detail (optional)</summary>
+        <label class="sr" for="notes">Detail for the arguments to use</label>
+        <textarea id="notes" rows="3" maxlength="4000" placeholder="Background, definitions, or points the arguments should use." spellcheck="false"></textarea>
+      </details>
       <div class="bar">
-        <label class="filebtn" title="Open a PDF or text file"><svg viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(45 12 12)" d="M16 8v8.5a4 4 0 0 1-8 0V6.5a2.5 2.5 0 0 1 5 0V16a1 1 0 0 1-2 0V8"/></svg><span class="txt">Attach a file</span><input type="file" id="file" accept=".pdf,.txt,.md,.markdown,.tex,.html,.htm,text/plain,application/pdf"></label>
+        <label class="filebtn" data-view="check" title="Open a PDF or text file"><svg viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(45 12 12)" d="M16 8v8.5a4 4 0 0 1-8 0V6.5a2.5 2.5 0 0 1 5 0V16a1 1 0 0 1-2 0V8"/></svg><span class="txt">Attach a file</span><input type="file" id="file" accept=".pdf,.txt,.md,.markdown,.tex,.html,.htm,text/plain,application/pdf"></label>
         <div class="segs" id="depth-wrap" role="group" aria-label="Depth of the check">
           <button type="button" class="seg" data-depth="thorough" aria-pressed="true" title="Thorough: a few minutes">Thorough</button>
           <button type="button" class="seg" data-depth="quick" aria-pressed="false" title="Quicker: less careful">Quicker</button>
@@ -157,7 +182,7 @@ select:hover{border-color:var(--ink)}
       </div>
     </div>
     <p id="input-msg" role="status" hidden></p>
-    <p id="unavailable" class="notice" hidden>Checking your own text needs this page to be open inside Claude, with Claude allowed to run. The worked examples below run in full without it.</p>
+    <p id="unavailable" class="notice" hidden>Checking your own text, or building arguments for your own thesis, needs this page to be open inside Claude, with Claude allowed to run. The worked examples below run in full without it.</p>
     <div id="hosted" hidden>
       <p id="via" role="status"></p>
       <p id="via-claude" hidden>If you have a Claude account, you can also <a href="#" rel="noopener">open Sequitur inside Claude</a>, where it runs under your own plan.</p>
@@ -185,7 +210,7 @@ select:hover{border-color:var(--ink)}
 .sec-title{font-size:clamp(24px,5.6vw,32px);line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}
 .sec-lead{color:var(--muted);max-width:60ch;margin:0 0 20px}
 .block{margin-top:56px}
-#progress{margin-top:40px}
+#progress,#bprogress{margin-top:40px}
 .stages{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .stage{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 0;border-bottom:1px solid var(--line);color:var(--soft);font-size:15px;line-height:1.55}
 .stage.run,.stage.done,.stage.fail{color:var(--ink)}
@@ -212,12 +237,13 @@ details.ran .stage:last-child{border-bottom:0}
 .snote{font-size:14px;line-height:1.5;color:var(--soft);margin-top:2px}
 .stime{font:400 12px/1.9 var(--font-mono);letter-spacing:.04em;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
-<section id="progress" aria-live="polite" hidden></section>
+<section id="progress" data-view="check" aria-live="polite" hidden></section>
+<section id="bprogress" data-view="build" aria-live="polite" hidden></section>
 
 <style>
 .examples{margin-top:56px}
 .examples h2{font:400 12px/1.4 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
-#tabs{display:flex;flex-wrap:wrap;gap:8px}
+#tabs,#btabs{display:flex;flex-wrap:wrap;gap:8px}
 .tab{appearance:none;background:none;border:1px solid var(--line);color:var(--soft);font:400 11px/1.3 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;padding:9px 14px;border-radius:var(--radius-pill);cursor:pointer;transition:color .3s ease,border-color .3s ease,background-color .3s ease}
 .tab:hover:not(:disabled){color:var(--ink);border-color:var(--ink)}
 .tab.on,.tab.on:hover:not(:disabled){color:var(--on-accent);background:var(--accent);border-color:var(--accent)}
@@ -236,7 +262,8 @@ details.ran .stage:last-child{border-bottom:0}
 </style>
 <section class="examples" aria-label="Worked examples">
   <h2>Worked examples</h2>
-  <div id="tabs"></div>
+  <div id="tabs" data-view="check"></div>
+  <div id="btabs" data-view="build"></div>
   <div class="legend">
     <p><span class="prov machine">machine-checked</span> was computed on this page by a prover or by arithmetic. It is exact for the formulas and numbers shown.</p>
     <p><span class="prov judged">judged</span><span id="legend-judged"> is Claude&rsquo;s assessment against a named standard. It can be disputed.</span></p>
@@ -244,7 +271,7 @@ details.ran .stage:last-child{border-bottom:0}
 </section>
 
 <style>
-#report{margin-top:32px}
+#report,#breport{margin-top:32px}
 .banner{border:1px solid var(--line);border-radius:var(--radius-panel);padding:16px 18px;background:var(--tint);font-size:15px;line-height:1.55}
 .banner p{margin:8px 0 0;color:var(--muted)}
 .banner-tag{display:inline-block;font:400 10px/1.3 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--soft);border:1px solid var(--line-strong);border-radius:var(--radius-pill);padding:3px 8px}
@@ -334,6 +361,30 @@ dl.vocab dt{font:400 13px/1.6 var(--font-mono);color:var(--ink);overflow-wrap:an
 .step p:last-child,.over li p:last-child{margin-bottom:0}
 .claim{font-size:17px;line-height:1.5;font-weight:500;color:var(--ink)}
 
+.verdict.thesis .vglyph svg{display:block;width:44px;height:44px;fill:var(--accent)}
+.verdict .more{border-top:0;margin-top:6px}
+.verdict .more>summary{padding:8px 0 0}
+.verdict .more-body{padding:10px 0 0}
+.assess .lbl{display:block;margin:0 0 2px}
+.verdict.thesis>div>.formula{margin-top:10px}
+.sheet-note{margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--soft)}
+.conf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;margin:14px 0 0}
+.conf label{grid-column:1/-1;font:400 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}
+.conf output{font:500 13px/1 var(--font-mono);color:var(--ink);min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+.conf input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;margin:0;padding:0;background:none;border:0;cursor:pointer}
+.conf input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:var(--radius-pill);background:var(--line-strong)}
+.conf input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:var(--radius-pill);background:var(--accent);border:2px solid var(--surface)}
+.conf input[type=range]::-moz-range-track{height:4px;border-radius:var(--radius-pill);background:var(--line-strong)}
+.conf input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:var(--radius-pill);background:var(--accent);border:2px solid var(--surface)}
+.conf input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--radius-focus)}
+.floor{margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--muted)}
+.floor b,.coh b{color:var(--ink);font-weight:500}
+.crux .claim{margin:0 0 10px}
+.clash-line{margin:0 0 8px;padding:12px 14px;background:var(--tint);border-radius:var(--radius-tile);color:var(--ink)}
+.clash-line .lbl{display:block;margin:0 0 4px}
+.clash-line p{margin:0}
+.versus{margin:0 0 8px;font:400 11px/1.4 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--soft);text-align:center}
+.coh{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:14px;line-height:1.5;color:var(--muted)}
 ul.tree{list-style:none;margin:0;padding:0} ul.tree ul.tree{margin:6px 0 0}
 ul.tree li{margin:0 0 8px}
 .tn{display:grid;gap:3px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface)}
@@ -346,7 +397,8 @@ ul.tree li{margin:0 0 8px}
 .export{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .copy-area{flex:1 1 100%;min-height:10rem;font:400 13px/1.5 var(--font-mono)}
 </style>
-<div id="report"></div>
+<div id="report" data-view="check"></div>
+<div id="breport" data-view="build"></div>
 
 <style>
 /* "How it works" is a drawer on the right: the page stays where it was. */
@@ -400,6 +452,15 @@ ol.how b{display:block;font-weight:500;color:var(--ink)}
     <li><div><b>Judge.</b> The model rates the added premises, and the steps that no logic can certify, against named standards of reasoning.</div></li>
   </ol>
 
+  <h3>Building an argument</h3>
+  <ul class="plain">
+    <li>State a thesis. The model writes two or three arguments for it and one or two against it, in formal logic.</li>
+    <li>The prover tests each one. An argument passes only if it is valid, its lines do not contradict each other, and no line is the conclusion in disguise. The prover also marks any line that does no work.</li>
+    <li>The model gets one chance to rewrite an argument that fails. An argument that still fails is shown as failed.</li>
+    <li>The prover then finds where an argument for and an argument against collide: the smallest group of lines that cannot all be true.</li>
+    <li>You can set how sure you are of each line. The page computes the least confidence the conclusion can have. If your numbers for the two sides cannot both hold, it says so.</li>
+    <li>A valid argument shows what a thesis costs. It does not show that the thesis is true.</li>
+  </ul>
   <h3>Links, and interrupted checks</h3>
   <ul class="plain">
     <li id="how-links">You can paste a link in place of the text. This page cannot open websites by itself, so the link is read through the Exa connector on your own Claude account. If you have not added that connector, or the site blocks readers, paste the text.</li>

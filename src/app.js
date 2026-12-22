@@ -45,8 +45,10 @@
     checks: {},         // argument id -> machine results
     numChecks: {},      // claim id -> recomputation
     running: false, fetching: false, abort: null, stages: [], error: null,
-    open: {}, tick: null, savedR: null, confirm: null, progOpen: false
+    open: {}, tick: null, savedR: null, confirm: null, progOpen: false,
+    mode: 'check', texts: { check: '', build: '' }   // which of the two jobs the page is doing, and each one's text
   };
+  var BUILD = null;   // build mode, set up at start
 
   // ------------------------------------------------------------------ prover in a worker
   var worker = null, workerBroken = false, job = null, jobSeq = 0;
@@ -934,6 +936,7 @@
   }
   function run() {
     if (S.running || S.fetching) return;
+    if (S.mode === 'build') { if (BUILD) BUILD.run($('#src').value, $('#notes').value); return; }
     var text = $('#src').value.replace(/\r\n/g, '\n').trim();
     $('#input-msg').hidden = true;
     if (URL_RE.test(text)) { fetchThenRun(text); return; }
@@ -983,7 +986,8 @@
   function renderControls() {
     var run = $('#run');
     run.disabled = S.running || !!S.fetching || !!S.unavailable;
-    run.textContent = S.fetching ? 'Reading the page\u2026' : S.running ? 'Checking\u2026' : 'Check this argument';
+    run.textContent = S.mode === 'build' ? (S.running ? 'Building\u2026' : 'Build the arguments') : S.fetching ? 'Reading the page\u2026' : S.running ? 'Checking\u2026' : 'Check this argument';
+    [].forEach.call(document.querySelectorAll('#modes .mode'), function (b) { b.disabled = S.running || !!S.fetching; });
     var tabs = $('#tabs'), h = '', off = S.running ? ' disabled' : '';
     EXAMPLES.forEach(function (ex) {
       var on = S.R && S.R.source === 'example' && S.R.exampleKey === ex.key;
@@ -1580,7 +1584,27 @@
   }
   function updateCount() {
     var n = $('#src').value.length, el = $('#count');
+    if (S.mode === 'build') { el.textContent = n > 600 ? n.toLocaleString() + ' characters. A thesis can be at most 600.' : ''; return; }
     el.textContent = n ? n.toLocaleString() + ' characters' + (n > maxText() ? '. Only the first ' + maxText().toLocaleString() + ' will be analysed.' : '') : '';
+  }
+
+  // ------------------------------------------------------------------ the two jobs: check an argument, or build one
+  var PLACEHOLDER = {
+    check: 'Paste the text here, or a link to an article, a paper or a post.',
+    build: 'State a thesis in a sentence. For example: Schools should start later in the morning for teenagers.'
+  };
+  function setMode(m) {
+    if (m !== 'check' && m !== 'build') return;
+    if (S.running || S.fetching || !BUILD && m === 'build') return;
+    var box = $('#src');
+    if (m !== S.mode) { S.texts[S.mode] = box.value; S.mode = m; box.value = S.texts[m]; S.error = null; $('#input-msg').hidden = true; }
+    $('#top').setAttribute('data-mode', m);
+    box.placeholder = PLACEHOLDER[m];
+    $('#input').setAttribute('aria-label', m === 'build' ? 'Thesis to argue for and against' : 'Text to check');
+    [].forEach.call(document.querySelectorAll('#modes .mode'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mode') === m ? 'true' : 'false'); });
+    updateCount();
+    renderControls();
+    if (m === 'build' && !BUILD.state.B) BUILD.start();
   }
 
   // ------------------------------------------------------------------ start
@@ -1600,6 +1624,11 @@
       if (HOSTED) renderHosted();
     });
     initDrawer();
+    if (typeof SEQ_BUILD !== 'undefined' && $('#breport')) {
+      BUILD = SEQ_BUILD.init({ $: $, esc: esc, plural: plural, clone: clone, cap: cap, logic: logic, ask: ask, provider: provider, S: S, HOSTED: HOSTED, depth: depth,
+        errorCopy: errorCopy, hostedFailure: hostedFailure, chip: chip, isCancel: isCancel, secs: secs, cleanFormula: cleanFormula, refresh: renderControls });
+      $('#modes').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-mode]') : null; if (b) setMode(b.getAttribute('data-mode')); });
+    }
     $('#src').addEventListener('input', updateCount);
     $('#tabs').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-example]') : null;
@@ -1628,5 +1657,5 @@
   var boot = function (d) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(d); }); else start(d); };
   if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
 
-  window.__sequitur = { state: S, hosted: H, show: show, showExample: showExample, markdown: markdown, resume: resume, rerun: rerun };
+  window.__sequitur = { state: S, hosted: H, show: show, showExample: showExample, markdown: markdown, resume: resume, rerun: rerun, setMode: setMode, build: function () { return BUILD; } };
 })();
