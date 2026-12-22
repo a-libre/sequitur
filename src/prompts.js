@@ -219,15 +219,29 @@ var SEQ_PROMPTS = (function () {
   // ---- build mode: a thesis in, arguments for and against it out
   var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ {"reading": "the premise as one clear full sentence", "formula": "the premise in the formula syntax below", "kind": "fact" | "principle" | "value" | "definition", "rating": "uncontroversial" | "plausible" | "contestable" | "doubtful", "objection": "the strongest objection to this premise, in one or two full sentences"} ]}';
   var BUILD_RULES = [
+    'How to write an argument that the prover will accept:',
+    '- Make the thesis formula one predicate applied to one named thing, such as ShouldBuild(tram_line), or one proposition letter. Use that exact name for the thing in every argument.',
+    '- Give each argument one or two particular facts about that named thing, such as CutsTraffic(tram_line), and one or two general principles written with a quantifier, such as all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a)).',
+    '- A general principle says nothing about the named thing until another premise states that the thing has the property in the principle\'s "if" part. So for every condition in a principle, a premise must state that condition of the named thing, or another principle must lead to it. This is the most common mistake: principles alone, with no particular fact, prove nothing.',
+    '- An argument against the thesis must end in the negation of the thesis formula. Two shapes do this: a fact ~Affordable(tram_line) with a principle all a. (ShouldBuild(a) -> Affordable(a)); or a fact TooCostly(tram_line) with a principle all a. (TooCostly(a) -> ~ShouldBuild(a)).',
+    '- Keep formulas simple. Avoid "some x." unless the argument needs it. Use at most two variables in a formula.',
+    '- Before you answer, test each argument by hand. Put the named thing into each principle, chain the steps, and confirm that the exact conclusion comes out and that every premise was used.',
+    '',
+    'A complete example of the right shape, for the thesis "The city should build the tram line":',
+    ' thesis formula: ShouldBuild(tram_line)',
+    ' an argument for: CutsTraffic(tram_line) ; Affordable(tram_line) ; all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a))',
+    ' an argument against: ~Affordable(tram_line) ; all a. (ShouldBuild(a) -> Affordable(a))',
+    'Do not reuse this example\'s content. Use its shape.',
+    '',
     'Rules for every argument:',
     '1. Do not write a conclusion. The conclusion of every argument for the thesis is the thesis formula. The conclusion of every argument against it is the negation of the thesis formula. A prover will test that the premises entail that conclusion in first-order logic, so they must do so exactly, with no step left out.',
     '2. Use two to four premises. Every premise must be needed: if any one of them is removed, the conclusion must no longer follow.',
     '3. The premises of one argument must be consistent with each other.',
     '4. No premise may restate the thesis or its denial, and no premise may entail the conclusion by itself.',
-    '5. Do not use a premise that only says "if the other premises are true, then the conclusion is true". Reach the conclusion through a general principle that covers more than this one case, written with a quantifier, such as all p. ((Harms(p) & Avoidable(p)) -> ShouldEnd(p)).',
+    '5. Do not use a premise that only says "if the other premises are true, then the conclusion is true". Reach the conclusion through a general principle that covers more than this one case.',
     '6. Each premise should be easier to accept than the thesis itself. Prefer facts that could be checked and principles that many people hold. Do not invent statistics, studies or quotations.',
-    '7. Use one shared vocabulary for all the arguments on both sides, so that the same idea always has the same symbol. Do not use the modal operators [] and <>. Express "should" with a predicate, such as ShouldEnd(p).',
-    '8. "rating" is how a careful, neutral reader would receive the premise. "objection" is the one a thoughtful opponent would raise.'
+    '7. Use one shared vocabulary for all the arguments on both sides, so that the same idea always has the same symbol. Do not use the modal operators [] and <>. Express "should" with a predicate.',
+    '8. "reading" is a plain sentence that says exactly what the formula says, no more and no less. "rating" is how a careful, neutral reader would receive the premise. "objection" is the one a thoughtful opponent would raise.'
   ].join('\n');
 
   function construct(thesis, notes) {
@@ -240,7 +254,7 @@ var SEQ_PROMPTS = (function () {
       'Reply with one JSON object and nothing else, in this shape:',
       '{',
       ' "refused": false,',
-      ' "thesis": {"reading": "the thesis as one clear full sentence", "formula": "the thesis in the formula syntax below", "denial": "the plain denial of the thesis, as one full sentence"},',
+      ' "thesis": {"reading": "the thesis as one clear full sentence", "formula": "the thesis in the formula syntax below", "denial": "the denial of the thesis as one full sentence in plain words, not a formula"},',
       ' "vocabulary": [ {"symbol": "Harms(p)", "meaning": "practice p harms the people it applies to"} ],',
       ' "for": [ ARGUMENT, ARGUMENT ],',
       ' "against": [ ARGUMENT ]',
@@ -261,7 +275,7 @@ var SEQ_PROMPTS = (function () {
     return [
       'You are the mending stage of an argument builder. Arguments were written for and against a thesis, and a prover tested them. The arguments listed below did not pass. Rewrite each one so that it passes. Keep its line of thought where you can.',
       '',
-      'Each entry gives the argument, the formula its premises "must_entail", the "problem" the prover found, and sometimes a "counterexample": a situation in which every premise is true and the conclusion is false.',
+      'Each entry gives the argument, the formula its premises "must_entail", the "problem" the prover found, and sometimes a "counterexample": a situation in which every premise is true and the conclusion is false. Read the counterexample closely. If it says that nothing has some property, then no premise states that property of the named thing, and that particular fact is what the argument is missing.',
       '',
       'DATA:',
       j(data),
