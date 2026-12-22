@@ -221,7 +221,7 @@ var SEQ_PROMPTS = (function () {
   var ARGUMENT_SHAPE = '{"title": "a short name for this line of argument", "idea": "one full sentence on the route it takes", "premises": [ ' + PREMISE_SHAPE + ' ]}';
   var BUILD_RULES = [
     'How to write arguments that the prover will accept:',
-    '- First choose the form of the thesis formula. If the thesis is about one thing (a policy, an act, a claim), use one predicate applied to one named thing, such as ShouldBuild(tram_line). If it is about all things of a kind, use a general statement, such as all x. (Lie(x) -> Wrong(x)). If it says that something of a kind exists or sometimes happens, use some x. (...), such as some x. (Lie(x) & Right(x)). Do not turn a general thesis into a claim about one example.',
+    '- First choose the form of the thesis formula. If the thesis is about one thing (a policy, an act, a claim), use one predicate applied to one named thing, such as ShouldBuild(tram_line). If it is about all things of a kind, use a general statement, such as all x. (Lie(x) -> Wrong(x)). If it says that something of a kind exists or sometimes happens, use some x. (...), such as some x. (Lie(x) & Right(x)). Do not turn a general thesis into a claim about one example. Keep the force of the thesis: if it says that something should be so, the predicate must mean "should", and no premise may read it as a claim about what the law or the facts are now.',
     '- An argument needs particular facts and general principles. A particular fact states a property of a named thing, such as CutsTraffic(tram_line). A general principle is written with a quantifier, such as all a. ((CutsTraffic(a) & Affordable(a)) -> ShouldBuild(a)).',
     '- A general principle says nothing about a named thing until another premise states that the thing has the property in the principle\'s "if" part. So for every condition in a principle, a premise must state that condition of the named thing, or another principle must lead to it. Principles alone, with no particular fact, prove nothing about a named thing. This is the most common mistake.',
     '- A principle must be general in substance. Its variable must appear in its "if" part, and it must not mention the named thing. all a. (Popular(tram_line) -> ShouldBuild(a)) is not a principle.',
@@ -308,6 +308,7 @@ var SEQ_PROMPTS = (function () {
       'DATA:',
       j(data),
       '',
+      'Evidence is not an argument. Do not support a line with "it has been observed that X" or "X is documented" together with "whatever is observed is so". That says the same thing twice. If all you can offer for a line is the evidence that would show it, the line is a leaf, and the evidence goes in "basis".',
       'A target is a leaf when a further argument would add nothing: it is a particular matter of fact that observation, measurement or a record would settle; or it is a definition; or it is a basic value that a reader either holds or does not; or almost nobody disputes it; or you cannot find premises that are easier to accept than the target itself. Do not force an argument onto a leaf.',
       '',
       'Reply with one JSON object and nothing else, in this shape:',
@@ -351,6 +352,7 @@ var SEQ_PROMPTS = (function () {
       ' "contestable": informed people disagree about it. An objection that rests on an imagined or unusual case, on an accident or a malfunction, or on reading a word more strictly than the writer meant makes a line contestable. It does not make the line fail.',
       ' "holds": few informed people would dispute it.',
       'Before you fail a principle, check your counterexample against the line word by word. Name the case. Confirm that it meets each condition of the "if" part as the line states it, without changing or dropping a condition. Confirm that it lacks the "then" part. If any of these is not clearly so, the line does not fail: it is contestable, and your case is its objection.',
+      'A line about what should be done is not refuted by the fact that some person or country does not do it. A line about what is so is not refuted by a wish that it were otherwise.',
       'Use "fails" for a line that is plainly wrong, not for a line that you can argue with. Most lines of a serious argument are contestable, and that is the right verdict for them. A line that says that something can happen, may happen or is a risk is not refuted by a case in which it does not happen. If you fail more than one line of an argument, check each of those verdicts again.',
       'Give each line a rating as well: "uncontroversial", "plausible", "contestable" or "doubtful". A line that fails is "doubtful". Rate as a careful, neutral reader would, and do not round upward: the writer of a line tends to rate it too kindly.',
       '',
