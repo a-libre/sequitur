@@ -108,7 +108,7 @@
   var RETRY = '\n\nYour previous reply could not be read as JSON. Reply again with the JSON object only, with no text before or after it.';
   var KEY_STORE = 'sequitur.key';
   var KEY_MODELS = {
-    complex: { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+    complex: { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6' },
     'default': { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' }
   };
   var H = { status: null, statusP: null, key: '', exhausted: false };
@@ -184,7 +184,8 @@
       label: function (tier) { return (KEY_MODELS[tier] || KEY_MODELS['default']).label; },
       call: function (stage, args, retry, opts) {
         var m = KEY_MODELS[opts.tier] || KEY_MODELS['default'];
-        var body = { model: m.id, max_tokens: 16000, messages: [{ role: 'user', content: P[stage].apply(null, args) + (retry ? RETRY : '') }] };
+        // these models think before they answer, and the thinking counts toward the limit, so the limit leaves room for it
+        var body = { model: m.id, max_tokens: 21000, messages: [{ role: 'user', content: P[stage].apply(null, args) + (retry ? RETRY : '') }] };
         var headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
         return postJson('https://api.anthropic.com/v1/messages', body, headers).then(function (r) {
           var j = r.json || {};

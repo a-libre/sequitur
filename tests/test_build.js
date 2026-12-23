@@ -149,5 +149,34 @@ const ps = P.support({ targets: [{ id: 'F1.1', formula: 'CutsSleep(early_start)'
 ok('support names the stage, carries the targets and the syntax', ps.indexOf('You are the support stage') === 0 && ps.includes('"id": "F1.1"') && ps.includes('Formula syntax'));
 ok('the writer is asked for the shortest honest route', pc.includes('Take the shortest honest route') && pc.includes('the two strongest arguments for the thesis and the two strongest against it'));
 
-console.log('build mode: passed ' + pass + ', failed ' + fail);
-process.exit(fail ? 1 : 0);
+// ---- the plain-language brief of a built argument
+const BR = require('../src/brief.js');
+const bx = B.normalize(JSON.parse(JSON.stringify(EX)));
+const p1 = B.briefPlan(bx, bx.args[0], []);
+same('the plan of a brief lists every line and then the conclusion', p1.claims.map((c) => c.id + ':' + c.role), ['F1.P1:stated', 'F1.P2:stated', 'F1.P3:stated', 'F1.P4:stated', 'F1.C:conclusion']);
+same('the conclusion of an argument for the thesis is the thesis', [p1.byId['F1.C'].text, p1.byId['F1.C'].formula, p1.byId['F1.C'].from], [EX.thesis.reading, EX.thesis.formula, ['F1.P1', 'F1.P2', 'F1.P3', 'F1.P4']]);
+const p3 = B.briefPlan(bx, bx.args[2], []);
+same('the conclusion of an argument against it is the denial', [p3.byId['A1.C'].text, p3.byId['A1.C'].formula], [EX.thesis.denial, '~(' + EX.thesis.formula + ')']);
+same('without a denial sentence, the plan words one', B.briefPlan({ thesis: { reading: 'Zoos do good.', formula: 'Good(zoos)' }, vocabulary: [] }, bx.args[2], []).byId['A1.C'].text, 'It is false that zoos do good.');
+same('a line that does no work is left out of the brief', B.briefPlan(bx, bx.args[0], ['F1.3']).args[0].premises, ['F1.P1', 'F1.P2', 'F1.P4']);
+same('the plan names the individuals, for the second reader', p1.names, ['early_start']);
+ok('the plan has the shape the brief module works on', p1.ok && p1.main === 'F1.C' && p1.args.length === 1 && p1.args[0].main && p1.args[0].system === 'S5' && p1.vocabulary === bx.vocabulary);
+const wd = BR.writerData(p1, null);
+ok('the writer is given the claims in words, and no formula', wd.claims.length === 5 && !JSON.stringify(wd).includes('early_start') && wd.claims[4].follows_from.length === 4);
+(async () => {
+  const logic = (fn, arg) => Promise.resolve(L[fn](arg));
+  for (const side of ['for', 'against']) {
+    for (const [i, raw] of EX[side].entries()) {
+      const a = bx.args.filter((x) => x.side === side)[i], plan = B.briefPlan(bx, a, []);
+      ok('example: ' + a.id + ' carries a brief', !!raw.brief);
+      const b = BR.normalize(raw.brief, plan), found = BR.problems(b, plan);
+      same('example: the brief of ' + a.id + ' breaks no writing rule', [found.hard, found.soft], [[], []]);
+      const c = await BR.check(plan, b, logic);
+      ok('example: the prover derives the conclusion of ' + a.id + ' from its brief, and the last sentence says what was tested', c.valid && c.same === true);
+      const plain = BR.assemble(plan), c2 = await BR.check(plan, plain, logic);
+      ok('example: the lines of ' + a.id + ' themselves pass the same test', c2.valid && c2.same === true);
+    }
+  }
+  console.log('build mode: passed ' + pass + ', failed ' + fail);
+  process.exit(fail ? 1 : 0);
+})();

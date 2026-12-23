@@ -117,7 +117,8 @@ Free checks and builds are run by `anthropic/claude-haiku-5.5`. It was chosen on
 | Model | Result |
 | --- | --- |
 | `anthropic/claude-haiku-5.5` | Sensible, distinct arguments on each side, sober ratings, and leaves that say what evidence would settle them. About 2 cents and two minutes per build, or about 1 cent and 75 seconds on the quicker setting. Chosen. |
-| `anthropic/claude-sonnet-5.5` | The best arguments and the most honest ratings, at 20 to 26 cents and two to three minutes per build. A visitor with their own Anthropic key gets it on the thorough setting. |
+| `anthropic/claude-sonnet-5.5` | The best arguments and the most honest ratings, at 16 to 26 cents and two to three minutes per build. Too dear for the free allowance. |
+| `anthropic/claude-sonnet-5.6` | Tested on 22 December 2026, the day after its release. The deepest trees of any model tried, with an argument under most lines, and sober ratings, at about 25 cents and two and a half minutes per build or check. The same price as Sonnet 5.5. A visitor with their own Anthropic key gets it on the thorough setting. |
 | `openai/gpt-oss-120b` | About 1 cent and one minute per build, but the arguments were weak, and as a referee it rejected a line in 19 of 24 arguments, often with a poor counterexample. It was the best of the models that the gateway offers without paid credit, and it reads a text for a check well enough. |
 | `openai/gpt-5-mini` | More careful than GPT OSS, at about six times the cost and nearly three minutes for a build without the tree. |
 | `zai/glm-4.7`, `deepseek/deepseek-v3.1` | No better than GPT OSS. DeepSeek's arguments failed the prover. |

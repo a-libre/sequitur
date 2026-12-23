@@ -20,6 +20,7 @@ var SEQ_BUILD = (function () {
   function pct(x) { return Math.round(x * 100) + '%'; }
 
   // ------------------------------------------------------------------ shapes
+  var BRIEF = typeof SEQ_BRIEF !== 'undefined' ? SEQ_BRIEF : (typeof require !== 'undefined' ? require('./brief.js') : null);
   var KINDS = ['fact', 'principle', 'value', 'definition'];
   var RATINGS = ['uncontroversial', 'plausible', 'contestable', 'doubtful'];
   var VERDICTS = ['holds', 'contestable', 'fails'];
@@ -81,6 +82,24 @@ var SEQ_BUILD = (function () {
   function walk(premises, fn) {
     list(premises).forEach(function (p) { fn(p); if (p.sub && p.sub.premises) walk(p.sub.premises, fn); });
   }
+  function lowerFirst(t) { t = s(t); return /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
+  /* What the brief of one built argument has to say: every line that does work, then the conclusion.
+   * It has the shape that the brief module expects, so the same writer, second reader and prover test serve both modes.
+   * idle lists the ids of lines that the prover found to do no work. */
+  function briefPlan(B, a, idle) {
+    var claims = [], byId = {}, prem = [];
+    a.premises.forEach(function (p, k) {
+      if (list(idle).indexOf(p.id) >= 0) return;
+      var c = { id: a.id + '.P' + (k + 1), arg: a.id, line: 'P' + (k + 1), role: 'stated', text: p.reading, formula: p.formula };
+      claims.push(c); byId[c.id] = c; prem.push(c.id);
+    });
+    var end = { id: a.id + '.C', arg: a.id, line: 'C', role: 'conclusion', formula: conclusionOf(B, a), from: prem,
+      text: a.side === 'for' ? B.thesis.reading : (B.thesis.denial || 'It is false that ' + lowerFirst(B.thesis.reading)) };
+    claims.push(end); byId[end.id] = end;
+    return { ok: true, thesis: B.thesis.reading, claims: claims, byId: byId, main: end.id, vocabulary: B.vocabulary, modal: null,
+      names: BRIEF ? BRIEF.names(claims.map(function (c) { return c.formula; })) : [],
+      args: [{ id: a.id, title: a.title, system: 'S5', premises: prem, conclusion: end.id, main: true }] };
+  }
   function conclusionOf(B, a) { return a.side === 'for' ? B.thesis.formula : '~(' + B.thesis.formula + ')'; }
 
   /* What the prover's result means for one built argument. */
@@ -138,7 +157,7 @@ var SEQ_BUILD = (function () {
   function init(core) {
     var $ = core.$, esc = core.esc, S = core.S, LS_KEY = 'sequitur.v1.build';
     var VIEW_KEY = 'sequitur.v1.bview';
-    var V = { B: null, checks: {}, crux: {}, stages: [], saved: null, open: {}, tick: null, view: 'summary', growing: {} };
+    var V = { B: null, checks: {}, crux: {}, stages: [], saved: null, open: {}, tick: null, view: 'summary', growing: {}, briefChecks: {} };
     try { if (localStorage.getItem(VIEW_KEY) === 'detail') V.view = 'detail'; } catch (e) { /* storage is optional */ }
     var host = $('#breport'), tabs = $('#btabs'), prog = $('#bprogress');
 
@@ -230,6 +249,7 @@ var SEQ_BUILD = (function () {
       { k: 'mend', label: 'Rewrite the arguments that failed, up to twice', whoFn: function () { return who() + ', tested again by this page'; } },
       { k: 'referee', label: 'Challenge every line, and rewrite an argument if a line falls', whoFn: function () { return who() + ', in a second reading'; } },
       { k: 'cross', label: 'Find where the two sides collide', whoFn: function () { return 'this page'; } },
+      { k: 'brief', label: 'Write each argument in plain language', whoFn: function () { return who() + ', tested by the prover'; } },
       { k: 'support', label: 'Build the argument under each line', whoFn: function () { return who() + ', tested by this page'; } }
     ];
     function setStage(k, state, note) {
@@ -265,6 +285,102 @@ var SEQ_BUILD = (function () {
         })
       };
     }
+    // ---------------------------------------------------------------- the plain-language brief of each argument
+    function planFor(a) { return briefPlan(V.B, a, list((V.checks[a.id] || {}).idle)); }
+    // The prover's verdict on a brief is never stored. It is worked out again whenever a build is shown.
+    function recheckBriefs(B) {
+      var chain = Promise.resolve();
+      B.args.forEach(function (a) {
+        if (!a.brief || !list(a.brief.sentences).length || !passes(statusOf(V.checks[a.id]))) return;
+        chain = chain.then(function () { return BRIEF.check(planFor(a), a.brief, core.logic); }).then(function (c) { if (V.B === B) V.briefChecks[a.id] = c; }, function () { /* an untested brief says so */ });
+      });
+      return chain;
+    }
+    /* Write one argument as prose, then test the prose itself: a second call turns the sentences back into logic
+     * without seeing the argument, and the prover runs on that. One rewrite is allowed, for a draft that breaks the
+     * writing rules or that the prover does not confirm. A draft that still leaves a line out is replaced by the lines themselves. */
+    function writeBriefFor(a, tier, alive) {
+      var plan = planFor(a);
+      var settle = function (b, c) { a.brief = b; V.briefChecks[a.id] = c; };
+      var attempt = function (n, previous) {
+        return core.ask('brief', [BRIEF.writerData(plan, previous)], { tier: tier }).then(function (raw) {
+          alive();
+          var b = BRIEF.normalize(raw, plan), found = BRIEF.problems(b, plan);
+          var draft = function (problems) { return { sentences: b.sentences.map(function (x) { return { text: x.text, says: x.says }; }), problems: problems }; };
+          if (n === 1 && (found.hard.length || found.soft.length)) return attempt(2, draft(found.hard.concat(found.soft)));
+          b = BRIEF.strip(b, plan);
+          if (!b.sentences.length || BRIEF.problems(b, plan).hard.length) {
+            var plain = BRIEF.assemble(plan);
+            return BRIEF.check(plan, plain, core.logic).then(function (c) { alive(); settle(plain, c); });
+          }
+          return core.ask('readback', [BRIEF.readerData(plan, b)], { tier: tier }).then(function (rb) {
+            alive();
+            BRIEF.applyReadback(b, rb);
+            return BRIEF.check(plan, b, core.logic);
+          }).then(function (c) {
+            alive();
+            if (c.valid || n > 1) { settle(b, c); return null; }
+            return attempt(2, draft([c.read ? 'When the sentences were read back into logic, the conclusion could not be derived from the sentences that state its reasons. State each claim in full and at its full strength.'
+              : 'The sentences could not all be read back into logic. Write each sentence so that it states its claim exactly.']));
+          });
+        });
+      };
+      return attempt(1, null);
+    }
+    // The arguments are written at the same time, since none depends on another. A failure here leaves the build whole.
+    function writeBriefs(B, tier, alive) {
+      var args = passing('for').concat(passing('against'));
+      if (!args.length) { setStage('brief', 'skip', 'There is no valid argument to write out.'); return Promise.resolve(); }
+      setStage('brief', 'run');
+      var stopped = null;
+      return Promise.all(args.map(function (a) {
+        return writeBriefFor(a, tier, alive).then(null, function (e) { if (core.isCancel(e) || (e && e.code === 'cancelled')) stopped = e; });
+      })).then(function () {
+        if (stopped) throw stopped;
+        alive();
+        var written = args.filter(function (a) { return a.brief; }), ok = written.filter(function (a) { return (V.briefChecks[a.id] || {}).valid; }).length;
+        if (!written.length) setStage('brief', 'fail', 'The arguments could not be written as prose. The line-by-line versions are not affected.');
+        else setStage('brief', written.length < args.length ? 'fail' : 'done', (written.length < args.length ? plural(args.length - written.length, 'argument', 'arguments') + ' could not be written as prose. ' : '') +
+          (ok === written.length ? 'The prover confirmed ' + (ok === 1 ? 'the brief.' : 'all ' + ok + ' briefs.') : 'The prover confirmed ' + ok + ' of ' + written.length + ' briefs.'));
+        render();
+      });
+    }
+    var BRIEF_FAIL = { invalid: 'did not follow from the sentences that state its reasons', unknown: 'could not be settled by the prover', syntax: 'could not be read as logic',
+      missing: 'was not stated in full', merged: 'was stated in the same sentence as one of its reasons', clash: 'rested on sentences that contradict each other' };
+    function briefNote(a) {
+      var b = a.brief, c = V.briefChecks[a.id];
+      if (b.assembled) return [true, 'These sentences are the lines of the argument themselves, because a freer wording could not be confirmed.'];
+      if (!c) return [true, 'The prover is testing this brief.'];
+      if (!c.read) return [false, 'This brief has not been tested, because its sentences could not all be read back into logic. The line-by-line version is the one the prover checked.'];
+      if (c.valid) return [true, 'A second reading turned these sentences back into logic without seeing the argument, and the prover derived the conclusion from them.' +
+        (c.same === true ? ' The last sentence is logically equivalent to the conclusion tested.' : c.same === false ? ' The prover could not confirm that the last sentence says exactly what the conclusion tested says, so compare the two.' : '')];
+      var k = (c.steps[0] || {}).k;
+      return [false, 'The prover did not confirm this brief. When a second reading turned the sentences back into logic, the conclusion ' + (BRIEF_FAIL[k] || BRIEF_FAIL.unknown) + '. The line-by-line version is the one the prover checked.'];
+    }
+    function briefed() { return V.B.args.filter(function (a) { return a.brief && list(a.brief.sentences).length && passes(statusOf(V.checks[a.id])); }); }
+    function briefText(a) { return BRIEF.text(planFor(a), a.brief); }
+    function renderBriefs() {
+      var xs = briefed();
+      if (!xs.length) return '';
+      var h = '<section class="block briefs" id="bbriefs"><h2 class="sec-title">The arguments in plain language</h2>' +
+        '<p class="sec-lead">Each argument is written here as ordinary prose. It states every line the conclusion needs and nothing more.</p>';
+      // when the prover confirmed every brief in the same way, the page says so once, under the last of them
+      var notes = xs.map(briefNote), shared = notes.every(function (n) { return n[0] && n[1] === notes[0][1]; }) && xs.length > 1;
+      ['for', 'against'].forEach(function (side) {
+        xs.filter(function (a) { return a.side === side; }).forEach(function (a) {
+          var plan = planFor(a), note = briefNote(a);
+          h += '<article class="bbrief"><div class="step-head">' + chip('muted', side === 'for' ? 'For the thesis' : 'Against the thesis') + (rejected(a) ? chip('bad', 'A line did not survive the second reading') : '') + '</div>' +
+            '<h3 class="bbrief-title">' + esc(a.title) + '</h3><div class="brief-text"><p>' + a.brief.sentences.map(function (x) { return '<span class="bs">' + esc(BRIEF.sentenceText(x, plan)) + '</span>'; }).join(' ') + '</p></div>' +
+            (shared ? '' : '<p class="bbrief-note' + (note[0] ? '' : ' unconfirmed') + '">' + prov('machine') + ' ' + esc(note[1]) + '</p>') + '</article>';
+        });
+      });
+      if (shared) h += '<p class="bbrief-note all">' + prov('machine') + ' ' + esc(notes[0][1].replace('these sentences', 'the sentences of each brief').replace('derived the conclusion from them', 'derived each conclusion from them').replace('The last sentence is', 'Each last sentence is')) + '</p>';
+      return h + '<p class="brief-copy"><button type="button" class="btn ghost" data-build="copy-briefs">Copy the briefs</button><span id="bbrief-msg" class="fine" role="status"></span></p></section>';
+    }
+    function briefsText() {
+      return briefed().map(function (a) { return (a.side === 'for' ? 'For the thesis: ' : 'Against the thesis: ') + a.title + '\n\n' + briefText(a); }).join('\n\n');
+    }
+
     // ---------------------------------------------------------------- the tree under the lines
     function supportData(targets) {
       var B = V.B;
@@ -454,7 +570,7 @@ var SEQ_BUILD = (function () {
       msg.hidden = true;
       var tier = core.depth() === 'quick' ? 'default' : 'complex';
       var B = { source: 'live', startedAt: Date.now(), finishedAt: 0, tier: tier, input: thesis, notes: notes, thesis: null, vocabulary: [], args: [], conf: {}, mended: false };
-      V.B = B; V.checks = {}; V.crux = {}; V.open = {};
+      V.B = B; V.checks = {}; V.crux = {}; V.open = {}; V.briefChecks = {};
       V.stages = STAGES.map(function (d) { return { k: d.k, state: 'todo', note: '', t0: 0, t1: 0 }; });
       S.error = null; S.running = true; S.abort = new AbortController();
       clearInterval(V.tick); V.tick = setInterval(renderProgress, 1000);
@@ -515,6 +631,9 @@ var SEQ_BUILD = (function () {
         setStage('cross', 'done'); render();
         // the result is readable from here on; the tree fills in underneath it
         V.shown = B; host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return writeBriefs(B, tier, alive);
+      }).then(function () {
+        alive();
         return prebuild(B, tier, alive);
       }).then(function () {
         alive();
@@ -555,17 +674,27 @@ var SEQ_BUILD = (function () {
       return null;
     }
     function show(B, quiet) {
-      V.B = B; V.checks = {}; V.crux = {}; V.open = {}; V.stages = [];
+      V.B = B; V.checks = {}; V.crux = {}; V.open = {}; V.stages = []; V.briefChecks = {};
       B.conf = B.conf || {};
       if (!quiet) S.error = null;
       core.refresh(); render();
       return checkAll().then(function () { if (V.B === B) render(); return findCruxes(); }).then(function () { if (V.B === B && !S.running) render(); return checkTree(); })
+        .then(function () { if (V.B === B && !S.running) renderReport(); return recheckBriefs(B); })
         .then(function () { if (V.B === B && !S.running) renderReport(); });
     }
     function showExample(quiet) {
       var ex = typeof SEQ_BUILD_EXAMPLE !== 'undefined' ? SEQ_BUILD_EXAMPLE : null;
       if (!ex) return Promise.resolve();
       var n = normalize(core.clone(ex), core.cleanFormula);
+      // the worked example carries a brief for each argument, read here as a model's draft would be
+      ['for', 'against'].forEach(function (side) {
+        list(ex[side]).forEach(function (raw, i) {
+          var a = n.args.filter(function (x) { return x.side === side; })[i];
+          if (!a || !raw.brief) return;
+          var b = BRIEF.normalize(raw.brief, briefPlan(n, a, []));
+          if (b.sentences.length) a.brief = b;
+        });
+      });
       return show({ source: 'example', reader: 'Claude', input: ex.input, notes: '', thesis: n.thesis, vocabulary: n.vocabulary, args: n.args, conf: {} }, quiet);
     }
     function showStart(quiet) { return V.saved ? show(core.clone(V.saved), quiet) : showExample(quiet); }
@@ -595,7 +724,7 @@ var SEQ_BUILD = (function () {
       var B = V.B;
       if (!B || !B.thesis) { host.innerHTML = ''; return; }
       host.innerHTML = renderBanner(B) + renderSwitch() +
-        (V.view === 'summary' ? renderDigest(B) : renderThesis(B) + renderSide(B, 'for') + renderSide(B, 'against') + renderCruxes(B) + renderCaveats(B)) + renderExport();
+        (V.view === 'summary' ? renderDigest(B) + renderBriefs() : renderThesis(B) + renderBriefs() + renderSide(B, 'for') + renderSide(B, 'against') + renderCruxes(B) + renderCaveats(B)) + renderExport();
     }
     function renderSwitch() {
       var b = function (k, label) { return '<button type="button" class="seg" data-view-to="' + k + '" aria-pressed="' + (V.view === k ? 'true' : 'false') + '">' + label + '</button>'; };
@@ -673,7 +802,8 @@ var SEQ_BUILD = (function () {
           (xs.length ? kept.concat(out).map(function (a) { return digestCard(B, a); }).join('') : '<p class="dg-none">No argument was written for this side.</p>') + '</div>';
       };
       var h = '<section class="digest" aria-label="Summary"><div class="dg-thesis"><p class="kicker">Thesis</p><h2 class="vlabel">' + esc(B.thesis.reading) + '</h2>' +
-        '<p class="vhead"><mark>A valid argument shows what a thesis costs. It does not show that the thesis is true.</mark></p></div>' +
+        '<p class="vhead"><mark>A valid argument shows what a thesis costs. It does not show that the thesis is true.</mark></p>' +
+        (briefed().length ? '<p class="dg-jump"><button type="button" class="dg-more" data-jump="bbriefs">Read the arguments as plain prose</button></p>' : '') + '</div>' +
         '<div class="dg-cols">' + col('for') + col('against') + '</div>';
       var k = digestClashes();
       h += '<div class="dg-clash"><p class="kicker">Where the two sides clash</p>';
@@ -872,6 +1002,10 @@ var SEQ_BUILD = (function () {
       var L = ['# Arguments for and against a thesis', '', '**Thesis.** ' + B.thesis.reading, '', '`' + B.thesis.formula + '`', '',
         'A valid argument shows what a thesis costs. It does not show that the thesis is true.', '',
         '[machine] marks what the prover or arithmetic established. [judged] marks what ' + who() + ' wrote.', ''];
+      if (briefed().length) {
+        L.push('## The arguments in plain language', '');
+        briefed().forEach(function (a) { var note = briefNote(a); L.push('**' + (a.side === 'for' ? 'For the thesis: ' : 'Against the thesis: ') + a.title + '.** ' + briefText(a).replace(/\n+/g, ' '), '', '[machine] ' + note[1], ''); });
+      }
       ['for', 'against'].forEach(function (side) {
         var xs = sideArgs(side); if (!xs.length) return;
         L.push('## The case ' + side + ' the thesis', '');
@@ -917,12 +1051,15 @@ var SEQ_BUILD = (function () {
     host.addEventListener('change', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-conf') && V.B && V.B.source === 'live') save(); });
     host.addEventListener('toggle', function (e) { var k = e.target && e.target.getAttribute && e.target.getAttribute('data-key'); if (k) V.open[k] = e.target.open; }, true);
     host.addEventListener('click', function (e) {
+      var j = e.target.closest ? e.target.closest('[data-jump]') : null;
+      if (j) { var to = document.getElementById(j.getAttribute('data-jump')); if (to) to.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       var t = e.target.closest ? e.target.closest('[data-sub]') : null;
       if (t) { toggleSub(t.getAttribute('data-sub')); return; }
       var v = e.target.closest ? e.target.closest('[data-view-to]') : null;
       if (v) { setView(v.getAttribute('data-view-to'), v.getAttribute('data-arg')); return; }
-      var b = e.target.closest ? e.target.closest('[data-build="copy"]') : null; if (!b) return;
-      var text = markdown(), msg = $('#bcopy-msg');
+      var b = e.target.closest ? e.target.closest('[data-build="copy"], [data-build="copy-briefs"]') : null; if (!b) return;
+      var briefs = b.getAttribute('data-build') === 'copy-briefs';
+      var text = briefs ? briefsText() : markdown(), msg = $(briefs ? '#bbrief-msg' : '#bcopy-msg');
       var done = function (ok) { msg.textContent = ok ? 'Copied.' : 'Copying is blocked here. Select the text of the page instead.'; };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); else done(false);
     });
@@ -938,6 +1075,6 @@ var SEQ_BUILD = (function () {
   }
 
   return { floorOf: floorOf, jointIfIndependent: jointIfIndependent, coherent: coherent, normalize: normalize, statusOf: statusOf, passes: passes,
-    needsMending: needsMending, conclusionOf: conclusionOf, START_CONF: START_CONF, rejected: rejected, applyReferee: applyReferee, normSupport: normSupport, walk: walk, init: init };
+    needsMending: needsMending, conclusionOf: conclusionOf, START_CONF: START_CONF, rejected: rejected, applyReferee: applyReferee, normSupport: normSupport, walk: walk, briefPlan: briefPlan, init: init };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_BUILD;
