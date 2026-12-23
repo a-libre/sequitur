@@ -1,8 +1,8 @@
 {
   "free": true,
-  "model": "openai/gpt-oss-120b",
+  "model": "anthropic/claude-haiku-5.5",
   "maxChars": 40000,
-  "maxOutput": 16000,
+  "maxOutput": 32000,
   "allowModels": [],
   "artifactUrl": ""
 }

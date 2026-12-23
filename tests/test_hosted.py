@@ -149,7 +149,7 @@ class Session:
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.status))
         if url.startswith(BASE + '/api/ask'):
             body = json.loads(req.post_data)
-            self.asked.append({'stage': body['stage'], 'retry': body.get('retry'), 'args': body['args'], 'header': req.headers.get('x-sequitur'), 'keys': sorted(body.keys())})
+            self.asked.append({'stage': body['stage'], 'retry': body.get('retry'), 'args': body['args'], 'header': req.headers.get('x-sequitur'), 'keys': sorted(body.keys()), 'quick': body.get('quick')})
             if body['stage'] in BRIEF and body['stage'] not in self.ask:
                 text = json.dumps(auto_brief(body['stage'], body['args'][0], self.source('formal'), self.source('repair')))
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps({'text': text, 'truncated': False, 'model': 'x', 'usage': {'input': 1, 'output': 1}}))
@@ -241,7 +241,7 @@ with sync_playwright() as pw:
     # A. a free check from start to finish
     s = Session(pw, 'A free check', FREE, ask=good(sci))
     st = s.snap()
-    s.expect(st, hostedShown=True, runDisabled=False, depthShown=False, unavailableNote=None, viaClaude=None, keyOpen=False, hasKey=False)
+    s.expect(st, hostedShown=True, runDisabled=False, depthShown=True, unavailableNote=None, viaClaude=None, keyOpen=False, hasKey=False)
     check('A / the page says what reads free checks', 'Test Model 7' in (st['viaText'] or '') and '40,000' in st['viaText'], st['viaText'])
     check('A / privacy note names the route', 'through Vercel' in st['privacy'] and 'Test Model 7' in st['privacy'], st['privacy'])
     check('A / how-it-works text is the hosted one', 'free checks are read by the model named above' in st['howWho'] and 'This site fetches the page' in st['howLinks'])
@@ -256,7 +256,8 @@ with sync_playwright() as pw:
     check('A / stages asked in order', [a['stage'] for a in s.asked] == ['map', 'numbers', 'formal', 'repair', 'appraise', 'brief', 'readback'], [a['stage'] for a in s.asked])
     check('A / the brief is shown and confirmed', s.page.evaluate("() => !!document.querySelector('.brief-text') && !document.querySelector('#brief .unconfirmed') && /A second reading turned/.test(document.querySelector('#brief .brief-notes').textContent)"))
     check('A / the writing step names the reader', whos[-1] == 'Test Model 7, tested by the prover', whos[-1])
-    check('A / every call carries the page header and only stage, args, retry', all(a['header'] == '1' and a['keys'] == ['args', 'retry', 'stage'] for a in s.asked), s.asked[0]['keys'])
+    check('A / every call carries the page header and only stage, args, retry, quick', all(a['header'] == '1' and a['keys'] == ['args', 'quick', 'retry', 'stage'] for a in s.asked), s.asked[0]['keys'])
+    check('A / the thorough setting asks for less thinking only where the numbers are read', [a['stage'] for a in s.asked if a.get('quick') is not False] == ['numbers'], [(a['stage'], a.get('quick')) for a in s.asked])
     by = {a['stage']: a['args'] for a in s.asked}
     check('A / argument shapes match the server contract',
           by['map'] == [sci['text']] and by['numbers'] == [sci['text']] and by['formal'][0] == sci['text'] and isinstance(by['formal'][1], dict)

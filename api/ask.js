@@ -73,7 +73,7 @@ async function handler(req, res) {
     model = b.model;
   }
   // a test deployment may also try a model at another effort
-  var effort = cfg.effort;
+  var effort = b.quick === true ? cfg.quickEffort : cfg.effort;
   if (cfg.allow.length && typeof b.effort === 'string' && gateway.EFFORTS.indexOf(b.effort) >= 0) effort = b.effort;
   if (!cfg.free || !model) return guard.send(res, 503, { code: 'free_off' });
   if (!allow(guard.clientIp(req))) { res.setHeader('retry-after', '600'); return guard.send(res, 429, { code: 'rate_limited' }); }

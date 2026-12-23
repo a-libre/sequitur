@@ -28,6 +28,7 @@ function label(id) {
  *   maxChars     SEQ_MAX_CHARS     the longest text a free check reads
  *   maxOutput    SEQ_MAX_OUTPUT    the most tokens one answer may use
  *   effort       SEQ_EFFORT        how hard the model thinks before it answers: minimal, low, medium or high. Left out, the model decides
+ *   quickEffort  SEQ_QUICK_EFFORT  the same, for a visitor who picks the quicker setting. The default is low
  *   allowModels  SEQ_ALLOW_MODELS  extra models a request may name. Honoured on preview deployments only, for model tests
  *   artifactUrl  SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative
  *   rateMax      SEQ_RATE_MAX      the most model calls one address may make in ten minutes (one check makes about eight) */
@@ -51,8 +52,10 @@ function config(env, file) {
   var artifactUrl = String(env.SEQ_ARTIFACT_URL || file.artifactUrl || '');
   var rateMax = parseInt(env.SEQ_RATE_MAX || file.rateMax, 10);
   var effort = String(env.SEQ_EFFORT || file.effort || '').trim().toLowerCase();
+  var quick = String(env.SEQ_QUICK_EFFORT || file.quickEffort || '').trim().toLowerCase();
   return {
     effort: EFFORTS.indexOf(effort) >= 0 ? effort : '',
+    quickEffort: EFFORTS.indexOf(quick) >= 0 ? quick : 'low',
     free: free && !!id,
     model: { id: id, label: label(id) },
     allow: allow,
