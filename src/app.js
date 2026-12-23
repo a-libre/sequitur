@@ -4,7 +4,7 @@
   var MAX_TEXT = 120000;
   var LS_KEY = 'sequitur.v1.last';
   var MODE_KEY = 'sequitur.v1.mode';
-  var Logic = window.SequiturLogic, Stats = window.SequiturStats, P = window.SEQ_PROMPTS, EXAMPLES = window.SEQ_EXAMPLES;
+  var Logic = window.SequiturLogic, Stats = window.SequiturStats, P = window.SEQ_PROMPTS, EXAMPLES = window.SEQ_EXAMPLES, BRIEF = window.SEQ_BRIEF;
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   // the depth of a check is a pair of pressed-state buttons
@@ -45,6 +45,7 @@
     R: null,            // the analysis being shown
     checks: {},         // argument id -> machine results
     numChecks: {},      // claim id -> recomputation
+    briefCheck: null,   // the prover's result on the plain-language brief, read back into logic
     running: false, fetching: false, abort: null, stages: [], error: null,
     open: {}, tick: null, savedR: null, confirm: null, progOpen: false,
     mode: 'check', texts: { check: '', build: '' }   // which of the two jobs the page is doing, and each one's text
@@ -438,12 +439,13 @@
   // ------------------------------------------------------------------ stages
   // "redo" lists the later stages whose results are built on this one.
   var STAGE_DEFS = [
-    { k: 'map', label: 'Map the argument', who: '%s', redo: ['formal', 'check', 'repair', 'appraise'] },
-    { k: 'formal', label: 'Translate it into logic', who: '%s', redo: ['check', 'repair', 'appraise'] },
+    { k: 'map', label: 'Map the argument', who: '%s', redo: ['formal', 'check', 'repair', 'appraise', 'brief'] },
+    { k: 'formal', label: 'Translate it into logic', who: '%s', redo: ['check', 'repair', 'appraise', 'brief'] },
     { k: 'check', label: 'Run the prover', who: 'this page' },
-    { k: 'repair', label: 'Find the missing premises', who: '%s, verified by the prover', redo: ['appraise'] },
+    { k: 'repair', label: 'Find the missing premises', who: '%s, verified by the prover', redo: ['appraise', 'brief'] },
     { k: 'numbers', label: 'Recompute the numbers', who: '%s extracts, this page computes', redo: ['appraise'] },
-    { k: 'appraise', label: 'Judge what logic cannot settle', who: '%s', redo: [] }
+    { k: 'appraise', label: 'Judge what logic cannot settle', who: '%s', redo: [] },
+    { k: 'brief', label: 'Write it in plain language', who: '%s, tested by the prover', redo: [] }
   ];
   function stageDef(k) { return STAGE_DEFS.filter(function (d) { return d.k === k; })[0]; }
   // What a finished stage left behind in the analysis, as a state and a one-sentence note.
@@ -480,6 +482,17 @@
       case 'appraise':
         if (R.appraisal) return { state: 'done', note: 'Rated the added premises and the steps that are not deductive.' };
         return R.appraisalFailed ? { state: 'fail', note: 'The judging step did not complete. The machine-checked results are unaffected.' } : null;
+      case 'brief': {
+        var b = R.brief;
+        if (b && b.skipped) return { state: 'skip', note: b.why };
+        if (b) {
+          var wrote = 'Wrote ' + plural(b.sentences.length, 'sentence', 'sentences') + '.';
+          if (b.assembled) return { state: 'done', note: wrote + ' They are the checked lines themselves, because a freer wording could not be confirmed.' };
+          var bc = S.briefCheck;
+          return { state: 'done', note: wrote + (!bc ? '' : bc.valid ? ' The prover confirmed the brief when it was read back into logic.' : ' The prover did not confirm the brief when it was read back into logic.') };
+        }
+        return R.briefFailed ? { state: 'fail', note: 'The brief was not written. The rest of the report is unaffected.' } : null;
+      }
     }
     return null;
   }
@@ -509,9 +522,9 @@
   }
   // What is still to do for an analysis.
   function needs(R) {
-    return { map: !R.map, formal: !R.formal, repair: !R.repairDone, numbers: !R.numbers || !!R.numbers.failed, appraise: !R.appraisal };
+    return { map: !R.map, formal: !R.formal, repair: !R.repairDone, numbers: !R.numbers || !!R.numbers.failed, appraise: !R.appraisal, brief: !R.brief };
   }
-  function isComplete(R) { var n = needs(R); return !(n.map || n.formal || n.repair || n.numbers || n.appraise); }
+  function isComplete(R) { var n = needs(R); return !(n.map || n.formal || n.repair || n.numbers || n.appraise || n.brief); }
   // Discard one stage's result and everything that was built on it.
   function invalidate(R, k) {
     if (k === 'map') { R.map = null; R.formal = null; }
@@ -521,7 +534,10 @@
       R.repairDone = false;
     }
     if (k === 'numbers') R.numbers = null;
-    R.appraisal = null; R.appraisalFailed = false; R.finishedAt = 0;
+    // the verdict rests on every earlier stage; the brief rests on the logic alone
+    if (k !== 'brief') { R.appraisal = null; R.appraisalFailed = false; }
+    if (k !== 'numbers' && k !== 'appraise') { R.brief = null; R.briefFailed = false; S.briefCheck = null; }
+    R.finishedAt = 0;
   }
 
   // ------------------------------------------------------------------ the pipeline
@@ -615,11 +631,58 @@
     };
   }
 
+  // ------------------------------------------------------------------ the plain-language brief
+  function briefPlan(R) { return BRIEF.plan(R, S.checks, argStatus); }
+  // The prover's verdict on the brief is never stored. It is worked out again whenever an analysis is shown.
+  function recheckBrief(R) {
+    S.briefCheck = null;
+    if (!R.brief || !R.brief.sentences) return Promise.resolve();
+    var plan = briefPlan(R);
+    if (!plan.ok) return Promise.resolve();
+    return BRIEF.check(plan, R.brief, logic).then(function (c) { if (S.R === R) S.briefCheck = c; });
+  }
+  /* Write the brief from the lines the prover accepted, then test the prose itself:
+   * a second call turns the sentences back into logic without seeing the proof, and the prover runs on that.
+   * One rewrite is allowed, either for a draft that breaks the writing rules or for one the prover does not confirm. */
+  function writeBrief(R, o) {
+    var plan = briefPlan(R);
+    if (!plan.ok) { R.brief = { skipped: true, why: plan.why }; S.briefCheck = null; return Promise.resolve(); }
+    var settle = function (B, c) { R.brief = B; S.briefCheck = c; };
+    var attempt = function (n, previous) {
+      stageNote('brief', n === 1 ? 'Writing the argument as prose.' : 'Rewriting the brief to fix what the first draft got wrong.');
+      return ask('brief', [BRIEF.writerData(plan, previous)], n === 1 ? o : { tier: o.tier, stage: 'brief' }).then(function (raw) {
+        var B = BRIEF.normalize(raw, plan), found = BRIEF.problems(B, plan);
+        var draft = function (list) { return { sentences: B.sentences.map(function (s) { return { text: s.text, says: s.says }; }), problems: list }; };
+        if (n === 1 && (found.hard.length || found.soft.length)) return attempt(2, draft(found.hard.concat(found.soft)));
+        B = BRIEF.strip(B, plan);
+        if (!B.sentences.length || BRIEF.problems(B, plan).hard.length) {
+          // the draft still leaves out a line or blurs which lines were added, so the checked lines are shown as they are
+          var plain = BRIEF.assemble(plan);
+          return BRIEF.check(plan, plain, logic).then(function (c) { settle(plain, c); });
+        }
+        stageNote('brief', 'Reading the brief back into logic.');
+        return ask('readback', [BRIEF.readerData(plan, B)], { tier: o.tier, stage: 'brief' }).then(function (rb) {
+          BRIEF.applyReadback(B, rb);
+          stageNote('brief', 'The prover is testing the brief.');
+          return BRIEF.check(plan, B, logic);
+        }).then(function (c) {
+          if (c.valid || n > 1) { settle(B, c); return null; }
+          var failed = c.steps.filter(function (s) { return s.k !== 'valid'; }).map(function (s) {
+            return 'When the sentences were read back into logic, the conclusion of the step "' + s.title + '" could not be derived from the sentences that state its claims. State each of those claims in full and at its full strength.';
+          });
+          if (!c.read) failed = ['The sentences could not all be read back into logic. Write each sentence so that it states its claim exactly.'];
+          return attempt(2, draft(failed));
+        });
+      });
+    };
+    return attempt(1, null);
+  }
+
   // Run every stage that has no result yet. "fresh" names stages whose Claude call must not reuse a cached answer.
   function pipeline(R, fresh) {
     var text = R.text, tier = R.tier;
     S.error = null; S.running = true; S.abort = new AbortController(); S.confirm = null;
-    R.finishedAt = 0; R.appraisalFailed = false;
+    R.finishedAt = 0; R.appraisalFailed = false; R.briefFailed = false;
     S.stages = stagesFor(R);
     renderAll();
     clearInterval(S.tick); S.tick = setInterval(tickProgress, 1000);
@@ -722,6 +785,15 @@
         softError = e;
         R.appraisalFailed = true; syncStage(R, 'appraise');
       });
+    }).then(function () {
+      renderReport();
+      if (R.brief) return recheckBrief(R).then(function () { syncStage(R, 'brief'); });
+      setStage('brief', 'run');
+      return writeBrief(R, opts('brief')).then(function () { checkpoint(R); syncStage(R, 'brief'); }, function (e) {
+        if (isCancel(e)) throw e;
+        softError = softError || e;
+        R.brief = null; R.briefFailed = true; S.briefCheck = null; syncStage(R, 'brief');
+      });
     }).then(function () { finish(R, null, softError); }, function (e) {
       // let a figure extraction that is still in flight land before the run is closed
       var end = function () { finish(R, e, null); };
@@ -771,8 +843,8 @@
     var max = maxText(), truncated = text.length > max;
     if (truncated) text = text.slice(0, max);
     var tier = depth() === 'quick' ? 'default' : 'complex';
-    var R = { source: 'live', startedAt: Date.now(), finishedAt: 0, tier: tier, text: text, textLen: text.length, truncated: truncated, maxChars: max, sourceUrl: url || '', map: null, formal: null, numbers: null, appraisal: null, repairDone: false, fixTried: false, edited: {} };
-    S.R = R; S.checks = {}; S.numChecks = {}; S.open = {}; S.progOpen = false;
+    var R = { source: 'live', startedAt: Date.now(), finishedAt: 0, tier: tier, text: text, textLen: text.length, truncated: truncated, maxChars: max, sourceUrl: url || '', map: null, formal: null, numbers: null, appraisal: null, brief: null, repairDone: false, fixTried: false, edited: {} };
+    S.R = R; S.checks = {}; S.numChecks = {}; S.briefCheck = null; S.open = {}; S.progOpen = false;
     pipeline(R, {});
     $('#progress').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -793,7 +865,7 @@
     var R = S.R;
     if (S.running || !canContinue(R)) return;
     invalidate(R, k);
-    if (k === 'numbers') S.numChecks = {}; else if (k !== 'appraise') S.checks = {};
+    if (k === 'numbers') S.numChecks = {}; else if (k !== 'appraise' && k !== 'brief') S.checks = {};
     var fresh = {}; fresh[k] = true;
     pipeline(R, fresh);
   }
@@ -965,7 +1037,7 @@
   function showExample(key, quiet) {
     var ex = EXAMPLES.filter(function (x) { return x.key === key; })[0] || EXAMPLES[0];
     S.lastExample = ex.key;
-    var R = { source: 'example', reader: 'Claude', exampleKey: ex.key, label: ex.label, text: ex.text, textLen: ex.text.length, map: normalizeMap(clone(ex.map)), formal: normalizeFormal(clone(ex.formal)), numbers: normalizeNumbers(clone(ex.numbers)), appraisal: normalizeAppraisal(clone(ex.appraisal)), repairDone: true, edited: {} };
+    var R = { source: 'example', reader: 'Claude', exampleKey: ex.key, label: ex.label, text: ex.text, textLen: ex.text.length, map: normalizeMap(clone(ex.map)), formal: normalizeFormal(clone(ex.formal)), numbers: normalizeNumbers(clone(ex.numbers)), appraisal: normalizeAppraisal(clone(ex.appraisal)), brief: ex.brief ? clone(ex.brief) : null, repairDone: true, edited: {} };
     applyRepairs(clone(ex.repairs), R);
     return show(R, quiet);
   }
@@ -973,13 +1045,13 @@
     R.edited = R.edited || {};
     // results saved by the first version of this page have no record of the repair stage
     if (R.source === 'live' && R.repairDone === undefined) R.repairDone = !!(R.appraisal || R.finishedAt);
-    S.R = R; S.checks = {}; S.numChecks = {}; S.open = {}; S.confirm = null; S.progOpen = false;
+    S.R = R; S.checks = {}; S.numChecks = {}; S.briefCheck = null; S.open = {}; S.confirm = null; S.progOpen = false;
     if (!quiet) S.error = null;
     computeNumbers();
     S.stages = stagesFor(R);
     renderAll();
     if (!R.formal) return Promise.resolve();
-    return checkAll().then(function () { if (S.R === R && !S.running) { S.stages = stagesFor(R); renderProgress(); renderReport(); } });
+    return checkAll().then(function () { return S.R === R ? recheckBrief(R) : null; }).then(function () { if (S.R === R && !S.running) { S.stages = stagesFor(R); renderProgress(); renderReport(); } });
   }
 
   // ------------------------------------------------------------------ rendering: chrome
@@ -1178,7 +1250,7 @@
   function renderReport() {
     var host = $('#report'), R = S.R;
     if (!R || !R.map) { host.innerHTML = ''; return; }
-    var h = renderBanner(R) + renderVerdict(R);
+    var h = renderBanner(R) + renderVerdict(R) + renderBrief(R);
     if (R.formal) h += renderArguments(R);
     h += renderNumbers(R) + renderSteps(R) + renderOverreach(R) + renderTree(R) + renderCaveats(R) + renderExport(R);
     host.innerHTML = h;
@@ -1214,6 +1286,84 @@
     if (R.edited && Object.keys(R.edited).length) h += '<p class="note-edit">You edited the formal version of at least one argument. The machine results are current. The judged ratings and this verdict were written for the original version. To bring them up to date, open the list of steps above and run the judging step again.</p>';
     h += '</div></section>';
     return h;
+  }
+
+  // ------------------------------------------------------------------ rendering: the plain-language brief
+  var BRIEF_FAIL = {
+    invalid: 'did not follow from the sentences that state its reasons', unknown: 'could not be settled by the prover', syntax: 'could not be read as logic',
+    missing: 'was not stated in full', merged: 'was stated in the same sentence as one of its reasons', clash: 'rested on sentences that contradict each other'
+  };
+  function briefRating(R, c) {
+    if (!R.appraisal || (R.edited && R.edited[c.arg])) return null;
+    return R.appraisal.bridges.filter(function (x) { return x.argument === c.arg && x.id === c.line; })[0] || null;
+  }
+  // The added claim that a sentence states, if it states one.
+  function briefAdded(s, plan) {
+    var ids = s.says.filter(function (id) { return plan.byId[id] && plan.byId[id].role === 'added'; });
+    return ids.length ? plan.byId[ids[0]] : null;
+  }
+  /* The two things a reader has to know about a brief, as plain sentences:
+   * what the prover found when the prose was read back, and which sentences the author never wrote. */
+  function briefNotes(R, plan) {
+    var b = R.brief, bc = S.briefCheck, out = { machine: '', machineOk: true, added: '', rated: '', stale: false };
+    if (R.edited && Object.keys(R.edited).length) out.stale = true;
+    else if (b.assembled) out.machine = 'These sentences are the checked lines themselves, in the words the formal version gives them, because a freer wording could not be confirmed.';
+    else if (bc && !bc.read) { out.machineOk = false; out.machine = 'This brief has not been tested, because its sentences could not all be read back into logic. The line-by-line version below is the one the prover checked.'; }
+    else if (bc && bc.valid) {
+      out.machine = 'A second reading turned these sentences back into logic without seeing the proof, and the prover derived each conclusion from the sentences that state its reasons.' +
+        (bc.same === true ? ' The final sentence is logically equivalent to the conclusion tested.' : bc.same === false ? ' The prover could not confirm that the final sentence says exactly what the conclusion tested says, so compare the two.' : '');
+    } else if (bc) {
+      out.machineOk = false;
+      var bad = bc.steps.filter(function (x) { return x.k !== 'valid'; }).map(function (x) { return 'the conclusion of \u201C' + x.title + '\u201D ' + (BRIEF_FAIL[x.k] || BRIEF_FAIL.unknown); });
+      out.machine = 'The prover did not confirm this brief. When a second reading turned the sentences back into logic, ' + bad.join(', and ') + '. The line-by-line version below is the one the prover checked.';
+    }
+    var counts = {}, order = [], n = 0;
+    b.sentences.forEach(function (s) {
+      var c = briefAdded(s, plan); if (!c) return;
+      var r = briefRating(R, c), key = r ? r.rating : '';
+      n++;
+      if (key) { if (!counts[key]) order.push(key); counts[key] = (counts[key] || 0) + 1; }
+    });
+    if (!n) out.added = 'Every sentence states something the author said. Nothing had to be added.';
+    else {
+      out.added = cap(plural(n, 'sentence states a premise', 'sentences state premises')) + ' that the author did not give. ' +
+        (n === 1 ? 'It is marked \u201Cadded\u201D, and the conclusion follows only once it is granted.' : 'They are marked \u201Cadded\u201D, and the conclusion follows only once they are granted.');
+      if (order.length) {
+        var weak = order.some(function (k) { return k === 'contestable' || k === 'doubtful' || k === 'contradicted'; });
+        out.rated = cap(who(R)) + ' rated ' + (n === 1 ? 'it ' + order[0] : 'them as follows: ' + order.map(function (k) { return counts[k] + ' ' + k; }).join(', ')) + '.' +
+          (weak ? ' A valid argument can still rest on a premise that is false, so read the marked sentences with care.' : '');
+      }
+    }
+    return out;
+  }
+  function renderBrief(R) {
+    var b = R.brief;
+    if (!b || !R.formal) return '';
+    var h = '<section class="block brief" id="brief"><h2 class="sec-title">The argument in plain language</h2>';
+    if (b.skipped) return h + '<p class="sec-lead">' + esc(b.why) + '</p></section>';
+    var plan = briefPlan(R);
+    if (!plan.ok) {
+      if (plan.pending) return '';
+      return h + '<p class="note-edit">The brief was written for an earlier version of the formal argument, and that version has changed. To write a new brief, open the list of steps above and run the brief step again.</p></section>';
+    }
+    var notes = briefNotes(R, plan);
+    var anyAdded = b.sentences.some(function (s) { return briefAdded(s, plan); });
+    h += '<p class="sec-lead">' + (anyAdded ? 'This is the shortest version of the argument that is formally valid, written as ordinary prose. It includes the premises that had to be added.' : 'This is the argument written as ordinary prose. It states every line the conclusion needs and nothing more.') + '</p>';
+    h += '<div class="brief-text">' + BRIEF.paragraphs(plan, b).map(function (para) {
+      return '<p>' + para.map(function (i) {
+        var s = b.sentences[i], c = briefAdded(s, plan), t = esc(BRIEF.sentenceText(s, plan));
+        if (!c) return '<span class="bs">' + t + '</span>';
+        var r = briefRating(R, c), spec = r ? RATE_BRIDGE[r.rating] : null;
+        return '<span class="bs added">' + t + ' <span class="btag ' + (spec ? spec[0] : 'warn') + '"' + (r && r.reason ? ' title="' + esc(r.reason) + '"' : '') + '>added' + (spec ? ', ' + esc(spec[1].toLowerCase()) : '') + '</span></span>';
+      }).join(' ') + '</p>';
+    }).join('') + '</div>';
+    h += '<ul class="plain brief-notes">';
+    if (notes.stale) h += '<li>You edited the formal version of at least one argument. This brief was written for the original version. To bring it up to date, open the list of steps above and run the brief step again.</li>';
+    else if (notes.machine) h += '<li' + (notes.machineOk ? '' : ' class="unconfirmed"') + '>' + prov('machine') + ' ' + esc(notes.machine) + '</li>';
+    h += '<li>' + esc(notes.added) + (notes.rated ? ' ' + prov('judged') + ' ' + esc(notes.rated) : '') + '</li>';
+    h += '</ul>';
+    h += '<p class="brief-copy"><button type="button" class="btn ghost" data-act="copy-brief">Copy the brief</button><span id="brief-msg" class="fine" role="status"></span></p><textarea id="brief-area" class="copy-area" hidden readonly aria-label="The brief as plain text"></textarea>';
+    return h + '</section>';
   }
 
   var RATE_BRIDGE = { uncontroversial: ['ok', 'Uncontroversial'], plausible: ['ok', 'Plausible'], contestable: ['warn', 'Contestable'], doubtful: ['bad', 'Doubtful'], contradicted: ['bad', 'Contradicted'] };
@@ -1462,6 +1612,19 @@
     L.push('Conclusion tested: ' + R.map.thesis, '');
     if (ap && ap.explanation) L.push(ap.explanation, '');
     L.push('Findings marked [machine] were computed by a prover or by arithmetic. Findings marked [judged] are ' + who(R) + '\u2019s assessment.', '');
+    var bplan = R.brief && R.brief.sentences ? briefPlan(R) : null;
+    if (bplan && bplan.ok) {
+      var bn = briefNotes(R, bplan);
+      L.push('## The argument in plain language', '');
+      BRIEF.paragraphs(bplan, R.brief).forEach(function (para) {
+        L.push(para.map(function (i) {
+          var s = R.brief.sentences[i], c = briefAdded(s, bplan), r = c ? briefRating(R, c) : null;
+          return BRIEF.sentenceText(s, bplan) + (c ? ' [added' + (r ? ', ' + r.rating : '') + ']' : '');
+        }).join(' '), '');
+      });
+      if (!bn.stale && bn.machine) L.push('- [machine] ' + bn.machine);
+      L.push('- ' + bn.added + (bn.rated ? ' [judged] ' + bn.rated : ''), '');
+    }
     (R.formal ? R.formal.arguments : []).forEach(function (a, i) {
       var c = S.checks[a.id] || {}, st = argStatus(a), n = a.premises.length;
       L.push('## Argument ' + (i + 1) + ': ' + a.title, '');
@@ -1513,6 +1676,14 @@
       var md = markdown(R), msg = $('#copy-msg'), area = $('#copy-area');
       var fallback = function () { area.hidden = false; area.value = md; area.focus(); area.select(); msg.textContent = 'Copying was blocked. The report is in the box below. Select it and copy it.'; };
       try { navigator.clipboard.writeText(md).then(function () { msg.textContent = 'The report is on your clipboard.'; }, fallback); } catch (x) { fallback(); }
+      return;
+    }
+    if (act === 'copy-brief') {
+      var bp = R.brief && R.brief.sentences ? briefPlan(R) : null;
+      if (!bp || !bp.ok) return;
+      var txt = BRIEF.text(bp, R.brief), bmsg = $('#brief-msg'), barea = $('#brief-area');
+      var bfall = function () { barea.hidden = false; barea.value = txt; barea.focus(); barea.select(); bmsg.textContent = 'Copying was blocked. The brief is in the box below. Select it and copy it.'; };
+      try { navigator.clipboard.writeText(txt).then(function () { bmsg.textContent = 'The brief is on your clipboard.'; }, bfall); } catch (x2) { bfall(); }
       return;
     }
     var a = R.formal.arguments.filter(function (x) { return x.id === t.getAttribute('data-arg'); })[0];

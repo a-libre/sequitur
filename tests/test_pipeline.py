@@ -23,7 +23,26 @@ MOCK = r"""
     : p.startsWith('Some formulas you wrote') ? 'fix'
     : p.startsWith('You are the repair stage') ? 'repair'
     : p.startsWith('You are the extraction stage') ? 'numbers'
-    : p.startsWith('You are the final stage') ? 'appraise' : 'unknown';
+    : p.startsWith('You are the final stage') ? 'appraise'
+    : p.startsWith('You are the writing stage') ? 'brief'
+    : p.startsWith('You are the read-back stage') ? 'readback' : 'unknown';
+  // The brief and its read-back answer themselves unless a test scripts them:
+  // the brief restates each claim in its own words, and the read-back finds the formula of the line a sentence restates.
+  const dataOf = (p) => JSON.parse(p.slice(p.indexOf('DATA:\n') + 6).split('\n\n')[0]);
+  const lc = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  const auto = (stage, input) => {
+    const d = dataOf(input);
+    if (stage === 'brief') {
+      return { sentences: d.claims.map(c => ({ text: c.role === 'added' ? 'The argument assumes that ' + lc(c.text) : c.role === 'stated' ? c.text : 'So ' + lc(c.text), says: [c.id] })) };
+    }
+    const f = {};
+    window.__sequitur.state.R.formal.arguments.forEach(a => {
+      a.premises.forEach(x => { f[lc(x.reading)] = x.formula; });
+      a.bridges.forEach(x => { f[lc(x.reading)] = x.formula; });
+      f[lc(a.conclusion.reading)] = a.conclusion.formula;
+    });
+    return { formulas: d.sentences.map(x => ({ n: x.n, formula: f[lc(x.text.replace(/^The argument assumes that /, '').replace(/^So /, ''))] || 'true' })) };
+  };
   const counts = {};
   const sample = (input, opts) => new Promise((resolve, reject) => {
     const stage = stageOf(input);
@@ -31,7 +50,8 @@ MOCK = r"""
     const retry = /could not be read as JSON/.test(input);
     log.push({ stage, n: counts[stage], retry, tier: opts && opts.modelTier, fresh: !!(opts && opts.cache && opts.cache.refresh), prompt: input });
     const script = cfg[stage] || [];
-    const step = script[Math.min(counts[stage], script.length) - 1];
+    let step = script[Math.min(counts[stage], script.length) - 1];
+    if ((!step || step.auto) && (stage === 'brief' || stage === 'readback')) step = { json: auto(stage, input) };
     const delay = cfg.delay || 30;
     const sig = opts && opts.signal;
     if (sig && sig.aborted) return reject({ code: 'cancelled', message: 'aborted' });
@@ -73,7 +93,15 @@ SNAP = """() => {
   const S = window.__sequitur.state, R = S.R || {};
   return {
     source: R.source, error: S.error, unavailable: !!S.unavailable, running: S.running,
-    stages: S.stages.map(s => s.k + ':' + s.state),
+    stages: S.stages.filter(s => s.k !== 'brief').map(s => s.k + ':' + s.state),
+    brief: (S.stages.filter(s => s.k === 'brief')[0] || {}).state || null,
+    briefStageNote: (S.stages.filter(s => s.k === 'brief')[0] || {}).note || null,
+    briefText: document.querySelector('.brief-text') ? document.querySelector('.brief-text').innerText : null,
+    briefParas: document.querySelectorAll('.brief-text p').length,
+    briefTags: [...document.querySelectorAll('.brief-text .btag')].map(t => t.textContent),
+    briefNotes: [...document.querySelectorAll('#brief .brief-notes li, #brief .note-edit, #brief .sec-lead')].map(t => t.textContent),
+    briefUnconfirmed: !!document.querySelector('#brief .brief-notes li.unconfirmed'),
+    briefCalls: window.__mockLog.filter(l => l.stage === 'brief' || l.stage === 'readback').map(l => l.stage + (l.retry ? '(retry)' : '') + (l.fresh ? '(fresh)' : '') + ':' + l.tier),
     sheets: [...document.querySelectorAll('.sheet .sheet-verdict .chip')].map(c => c.textContent),
     verdict: document.querySelector('.vlabel') ? document.querySelector('.vlabel').textContent : null,
     nums: [...document.querySelectorAll('.num .num-head .chip:first-child')].map(c => c.textContent),
@@ -85,7 +113,7 @@ SNAP = """() => {
     inputMsg: document.getElementById('input-msg').hidden ? null : document.getElementById('input-msg').textContent,
     progressTitle: document.querySelector('#progress .sec-title, #progress details.ran > summary') ? document.querySelector('#progress .sec-title, #progress details.ran > summary').textContent : null,
     resumeBtn: !!document.querySelector('#progress [data-act=resume]'),
-    calls: window.__mockLog.map(l => l.stage + (l.retry ? '(retry)' : '') + (l.fresh ? '(fresh)' : '') + ':' + l.tier),
+    calls: window.__mockLog.filter(l => l.stage !== 'brief' && l.stage !== 'readback').map(l => l.stage + (l.retry ? '(retry)' : '') + (l.fresh ? '(fresh)' : '') + ':' + l.tier),
     mcpCalls: window.__mcpLog.map(l => l.server + '/' + l.tool + '@' + (l.input.offset || 0)),
     src: document.getElementById('src').value,
     banner: document.querySelector('.banner p') ? document.querySelector('.banner p').textContent : null,
@@ -317,6 +345,144 @@ with sync_playwright() as pw:
     s.start('https://example.com/post')
     st = s.settle()
     s.expect(st, source='live', error=None, stages=ALL_DONE, mcpCalls=['Exa/web_fetch_exa@0', 'Exa/web_fetch_exa@0'], src=body)
+    s.close()
+
+    # ---------------- the plain-language brief
+    FIRST = 'A second reading turned these sentences back into logic'
+
+    # L. every worked example shows a brief that the prover confirms; then a check of the viewer's own text gets one
+    s = Session(pw, 'L brief: examples and a happy path', good(evd))
+    for key, tags in [('everyday', ['added, contradicted', 'added, contestable']), ('philosophy', ['added, doubtful']),
+                      ('science', ['added, contradicted', 'added, contradicted', 'added, plausible', 'added, contestable', 'added, contestable'])]:
+        s.page.click('#tabs [data-example=%s]' % key)
+        s.page.wait_for_timeout(900)
+        st = s.page.evaluate(SNAP)
+        check('L / example ' + key + ' marks its added premises with their ratings', st['briefTags'] == tags, st['briefTags'])
+        check('L / example ' + key + ' is confirmed by the prover', any(FIRST in n and 'logically equivalent to the conclusion tested' in n for n in st['briefNotes']) and not st['briefUnconfirmed'], st['briefNotes'])
+        check('L / example ' + key + ' shows no formula in its prose', '->' not in st['briefText'] and '(x)' not in st['briefText'], st['briefText'])
+    s.start(evd['text'])
+    st = s.settle()
+    s.expect(st, source='live', error=None, stages=ALL_DONE, brief='done', resumeBtn=False, briefParas=2,
+             briefCalls=['brief:complex', 'readback:complex'], briefTags=['added, contradicted', 'added, contestable'], briefUnconfirmed=False,
+             calls=['map:complex', 'numbers:default', 'formal:complex', 'repair:complex', 'appraise:complex'])
+    check('L / the brief states the added premises as assumptions', 'The argument assumes that everyone employed by any company is at home.' in st['briefText'], st['briefText'])
+    check('L / the brief ends on the conclusion', st['briefText'].strip().endswith('So every company should bring its people back to the office.'), st['briefText'][-120:])
+    check('L / the note says what the prover found', any(FIRST in n for n in st['briefNotes']), st['briefNotes'])
+    check('L / the note counts the added sentences and gives their ratings', any('2 sentences state premises that the author did not give' in n and '1 contradicted, 1 contestable' in n and 'read the marked sentences with care' in n for n in st['briefNotes']), st['briefNotes'])
+    check('L / the step reports the confirmation', 'The prover confirmed the brief' in (st['briefStageNote'] or ''), st['briefStageNote'])
+    prompts = s.page.evaluate("() => window.__mockLog.filter(l => l.stage === 'brief' || l.stage === 'readback').map(l => l.prompt)")
+    check('L / the writer saw no formula and the reader saw no proof', 'Watched(x) ->' not in prompts[0] and 'AtHome(x) -> ~Works(x)' not in prompts[1].split('Formula syntax')[0], [p[:80] for p in prompts])
+    md = s.page.evaluate("() => window.__sequitur.markdown(window.__sequitur.state.R)")
+    check('L / the exported report carries the brief', '## The argument in plain language' in md and 'is at home. [added, contradicted]' in md and '- [machine] ' + FIRST in md, md[:900])
+    check('L / the brief comes before the line-by-line arguments', md.index('## The argument in plain language') < md.index('## Argument 1'))
+    s.page.click('#brief [data-act=copy-brief]')
+    s.page.wait_for_timeout(300)
+    copied = s.page.evaluate("() => ({ msg: document.getElementById('brief-msg').textContent, area: document.getElementById('brief-area').value })")
+    check('L / the brief can be copied', 'on your clipboard' in copied['msg'] or 'So every company should bring' in copied['area'], copied)
+    # run the brief step again: nothing depends on it, so there is no confirmation, and nothing else is redone
+    s.page.click('#progress details.ran > summary')
+    s.page.click('#progress [data-act=rerun][data-stage=brief]')
+    st = s.settle()
+    s.expect(st, error=None, stages=ALL_DONE, brief='done', verdict='The conclusion does not follow',
+             briefCalls=['brief:complex', 'readback:complex', 'brief(fresh):complex', 'readback:complex'],
+             calls=['map:complex', 'numbers:default', 'formal:complex', 'repair:complex', 'appraise:complex'])
+    # run the judging step again: the brief does not rest on it, so the brief is kept
+    s.page.click('#progress details.ran > summary') if not s.page.evaluate("() => document.querySelector('#progress details.ran').open") else None
+    s.page.click('#progress [data-act=rerun][data-stage=appraise]')
+    st = s.settle()
+    check('L / judging again keeps the brief', len(st['briefCalls']) == 4 and st['brief'] == 'done' and st['calls'][-1] == 'appraise(fresh):complex', st['briefCalls'])
+    # an edit to the formal version makes the brief out of date, and the page says so
+    s.page.evaluate("() => { const R = window.__sequitur.state.R; R.edited = { A1: true }; return window.__sequitur.show(R); }")
+    s.page.wait_for_timeout(700)
+    st = s.page.evaluate(SNAP)
+    check('L / an edited argument marks the brief as out of date', any('This brief was written for the original version' in n for n in st['briefNotes']) and not any(FIRST in n for n in st['briefNotes']), st['briefNotes'])
+    s.close()
+
+    # M. a first draft that breaks the writing rules is sent back once, with its faults listed
+    sloppy = {'sentences': [
+        {'text': 'Anyone who is not watched does not work.', 'says': ['A1.P1']},
+        {'text': 'They are not watched at home.', 'says': ['A1.P2']},
+        {'text': 'Clearly anyone who is at home does not work.', 'says': ['A1.C']},
+        {'text': 'A company survives only if at least one of the people it employs works \u2014 that much is plain.', 'says': ['A2.P2']},
+        {'text': 'Everyone employed by any company is at home.', 'says': ['A2.H1']},
+        {'text': 'The argument assumes that any company that cannot survive as it is should bring its people back to the office.', 'says': ['A2.H2']},
+        {'text': 'So every company should bring its people back to the office.', 'says': ['A2.C']}]}
+    cfgM = good(evd); cfgM['brief'] = [{'json': sloppy}, {'auto': True}]
+    s = Session(pw, 'M brief: a sloppy draft is rewritten', cfgM)
+    s.start(evd['text'])
+    st = s.settle()
+    s.expect(st, error=None, brief='done', briefCalls=['brief:complex', 'brief:complex', 'readback:complex'], briefUnconfirmed=False)
+    second = s.page.evaluate("() => window.__mockLog.filter(l => l.stage === 'brief')[1].prompt")
+    for want in ['previous_attempt', 'Sentence 2 begins with a pronoun', 'emphasis phrase \\"Clearly\\"', 'Sentence 3 states a conclusion. Begin it with', 'punctuation other than commas and full stops', 'Sentence 5 states an added claim without saying that the argument assumes it']:
+        check('M / the rewrite is told: ' + want[:40], want in second, second[second.find('previous_attempt'):][:1500])
+    check('M / the final brief is the rewritten one', 'They are not watched' not in st['briefText'] and 'Clearly' not in st['briefText'], st['briefText'])
+    s.close()
+
+    # N. the prose does not hold up when it is read back: one rewrite, and then the page says so plainly
+    right = [x['formula'] for x in evd['brief']['sentences']]
+    wrong = list(right); wrong[1] = 'some x. (AtHome(x) & ~Watched(x))'
+    rb = lambda fs: {'json': {'formulas': [{'n': i + 1, 'formula': f} for i, f in enumerate(fs)]}}
+    cfgN = good(evd); cfgN['readback'] = [rb(wrong), rb(wrong)]
+    s = Session(pw, 'N brief: not confirmed by the prover', cfgN)
+    s.start(evd['text'])
+    st = s.settle()
+    s.expect(st, error=None, brief='done', resumeBtn=False, briefUnconfirmed=True, briefCalls=['brief:complex', 'readback:complex', 'brief:complex', 'readback:complex'])
+    check('N / the note names the step that failed', any('The prover did not confirm this brief' in n and 'Why people at home do not work' in n and 'did not follow' in n and 'line-by-line version below' in n for n in st['briefNotes']), st['briefNotes'])
+    check('N / the step reports it too', 'did not confirm' in (st['briefStageNote'] or ''), st['briefStageNote'])
+    second = s.page.evaluate("() => window.__mockLog.filter(l => l.stage === 'brief')[1].prompt")
+    check('N / the rewrite is told which step failed', 'could not be derived from the sentences that state its claims' in second and 'Why people at home do not work' in second)
+    md = s.page.evaluate("() => window.__sequitur.markdown(window.__sequitur.state.R)")
+    check('N / the exported report says the brief was not confirmed', '- [machine] The prover did not confirm this brief' in md)
+    s.close()
+    # ... and a rewrite that does hold up is accepted
+    cfgN2 = good(evd); cfgN2['readback'] = [rb(wrong), rb(right)]
+    s = Session(pw, 'N2 brief: confirmed on the second try', cfgN2)
+    s.start(evd['text'])
+    st = s.settle()
+    s.expect(st, error=None, brief='done', briefUnconfirmed=False, briefCalls=['brief:complex', 'readback:complex', 'brief:complex', 'readback:complex'])
+    s.close()
+
+    # O. a draft that keeps leaving out a line is replaced by the checked lines themselves
+    partial = {'sentences': sloppy['sentences'][:3]}
+    cfgO = good(evd); cfgO['brief'] = [{'json': partial}, {'json': partial}]
+    s = Session(pw, 'O brief: falls back to the checked lines', cfgO)
+    s.start(evd['text'])
+    st = s.settle()
+    s.expect(st, error=None, brief='done', resumeBtn=False, briefCalls=['brief:complex', 'brief:complex'], briefUnconfirmed=False, briefTags=['added, contradicted', 'added, contestable'])
+    check('O / the lines are shown in the formal version\u2019s own words', 'The argument assumes the following: Everyone employed by any company is at home.' in st['briefText'] and 'Therefore: Every company should bring its people back to the office.' in st['briefText'], st['briefText'])
+    check('O / the note explains why', any('checked lines themselves' in n for n in st['briefNotes']), st['briefNotes'])
+    s.close()
+
+    # P. the writing step hits a usage limit: the report is complete without it, and resuming runs that step alone
+    cfgP = {'phase0': dict(good(evd), brief=[{'error': 'rate_limited'}, {'auto': True}]), 'phase1': good(evd)}
+    s = Session(pw, 'P brief: fails, then resumed', cfgP)
+    s.start(evd['text'])
+    st = s.settle()
+    s.expect(st, stages=ALL_DONE, brief='fail', resumeBtn=True, verdict='The conclusion does not follow', briefText=None, progressTitle='This check is not finished')
+    check('P / the error names the limit and offers to resume', 'usage limit' in (st['error'] or '') and 'Resume the check' in st['error'], st['error'])
+    n_before = len(st['calls'])
+    s.page.click('#progress [data-act=resume]')
+    st = s.settle()
+    s.expect(st, error=None, stages=ALL_DONE, brief='done', resumeBtn=False, briefCalls=['brief:complex', 'brief:complex', 'readback:complex'])
+    check('P / resume ran only the writing step', len(st['calls']) == n_before, st['calls'][n_before:])
+    # a check saved before briefs existed has no brief: it comes back as unfinished, and resuming writes one
+    s.page.evaluate("() => { const R = JSON.parse(localStorage.getItem('sequitur.v1.last')); delete R.brief; localStorage.setItem('sequitur.v1.last', JSON.stringify(R)); localStorage.setItem('__phase', '1'); }")
+    s.page.reload()
+    s.page.wait_for_timeout(900)
+    st = s.page.evaluate(SNAP)
+    s.expect(st, source='live', resumeBtn=True, brief='todo', briefText=None, verdict='The conclusion does not follow')
+    s.page.click('#progress [data-act=resume]')
+    st = s.settle()
+    s.expect(st, error=None, brief='done', resumeBtn=False, calls=[], briefCalls=['brief:complex', 'readback:complex'])
+    s.close()
+
+    # Q. when no valid version of the argument exists, there is nothing to write, and the page says so
+    s = Session(pw, 'Q brief: skipped', {'map': [{'json': sci['map']}], 'formal': [{'json': sci['formal']}], 'repair': [{'json': hopeless}, {'json': hopeless}],
+                                         'fix': [{'error': 'upstream_error'}], 'numbers': [{'json': {'claims': []}}], 'appraise': [{'json': sci['appraisal']}]})
+    s.start(sci['text'])
+    st = s.settle()
+    s.expect(st, error=None, stages=ALL_DONE, brief='skip', resumeBtn=False, briefCalls=[], briefText=None)
+    check('Q / the page says why there is no brief', any('the prover found no valid version of argument 1' in n for n in st['briefNotes']), st['briefNotes'])
     s.close()
 
 print('\n' + ('ALL PASSED' if not fails else 'FAILED: ' + ', '.join(fails)))

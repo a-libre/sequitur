@@ -86,9 +86,37 @@ SNAP = """() => {
   };
 }"""
 
-ALL_DONE = ['map:done', 'formal:done', 'check:done', 'repair:done', 'numbers:done', 'appraise:done']
-STAGE_OF = [('You are the first stage', 'map'), ('You are the second stage', 'formal'), ('Some formulas you wrote', 'fix'),
+ALL_DONE = ['map:done', 'formal:done', 'check:done', 'repair:done', 'numbers:done', 'appraise:done', 'brief:done']
+BRIEF = ('brief', 'readback')
+STAGE_OF = [('You are the writing stage', 'brief'), ('You are the read-back stage', 'readback'),
+            ('You are the first stage', 'map'), ('You are the second stage', 'formal'), ('Some formulas you wrote', 'fix'),
             ('You are the repair stage', 'repair'), ('You are the extraction stage', 'numbers'), ('You are the final stage', 'appraise')]
+
+
+def lc(t):
+    return t[:1].lower() + t[1:]
+
+
+def auto_brief(stage, data, formal, repairs):
+    """The brief and its read-back answer themselves: the brief restates each claim, and the read-back finds the formula of the line a sentence restates."""
+    if stage == 'brief':
+        return {'sentences': [{'text': ('The argument assumes that ' + lc(c['text'])) if c['role'] == 'added' else c['text'] if c['role'] == 'stated' else 'So ' + lc(c['text']), 'says': [c['id']]} for c in data['claims']]}
+    f = {}
+    for a in (formal or {}).get('arguments', []):
+        for x in a['premises']:
+            f[lc(x['reading'])] = x['formula']
+        f[lc(a['conclusion']['reading'])] = a['conclusion']['formula']
+    for r in (repairs or {}).get('repairs', []):
+        for b in r['bridges']:
+            f[lc(b['reading'])] = b['formula']
+    out = []
+    for x in data['sentences']:
+        t = x['text']
+        for lead in ('The argument assumes that ', 'So '):
+            if t.startswith(lead):
+                t = t[len(lead):]
+        out.append({'n': x['n'], 'formula': f.get(lc(t), 'true')})
+    return {'formulas': out}
 
 
 def answers(ex):
@@ -122,6 +150,9 @@ class Session:
         if url.startswith(BASE + '/api/ask'):
             body = json.loads(req.post_data)
             self.asked.append({'stage': body['stage'], 'retry': body.get('retry'), 'args': body['args'], 'header': req.headers.get('x-sequitur'), 'keys': sorted(body.keys())})
+            if body['stage'] in BRIEF and body['stage'] not in self.ask:
+                text = json.dumps(auto_brief(body['stage'], body['args'][0], self.source('formal'), self.source('repair')))
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps({'text': text, 'truncated': False, 'model': 'x', 'usage': {'input': 1, 'output': 1}}))
             script = self.ask.get(body['stage'], [])
             n = len([a for a in self.asked if a['stage'] == body['stage']])
             step = script[min(n, len(script)) - 1] if script else {'status': 502, 'json': {'code': 'upstream_error'}}
@@ -144,6 +175,9 @@ class Session:
                                    'version': req.headers.get('anthropic-version'), 'max_tokens': body.get('max_tokens'), 'url': url})
             cors = {'access-control-allow-origin': '*'}
             step = self.anthropic.get(stage) if isinstance(self.anthropic, dict) else None
+            if step is None and stage in BRIEF and isinstance(self.anthropic, dict):
+                data = json.loads(prompt[prompt.index('DATA:\n') + 6:].split('\n\n')[0])
+                step = {'json': auto_brief(stage, data, self.source('formal'), self.source('repair'))}
             if step is None or 'status' in step:
                 step = step or {'status': 500, 'json': {'type': 'error', 'error': {'type': 'api_error', 'message': 'x'}}}
                 return route.fulfill(status=step['status'], headers=cors, content_type='application/json', body=json.dumps(step['json']))
@@ -154,6 +188,13 @@ class Session:
         # anything else would be a request to a third party: fonts are expected, nothing else is
         self.outside.append(url)
         return route.abort()
+
+    def source(self, stage):
+        """The scripted answer for a stage, wherever this session keeps it: the key route first, then the free route."""
+        if isinstance(self.anthropic, dict) and 'json' in self.anthropic.get(stage, {}):
+            return self.anthropic[stage]['json']
+        steps = [x for x in self.ask.get(stage, []) if 'json' in x]
+        return steps[-1]['json'] if steps else None
 
     def start(self, text):
         self.page.fill('#src', text)
@@ -212,12 +253,15 @@ with sync_playwright() as pw:
     s.page.evaluate("() => { const d = document.querySelector('#progress details.ran'); if (d) d.open = true; }")
     whos = s.snap()['whos']
     check('A / each step names the reader, not Claude', whos and all('Claude' not in w for w in whos) and whos[0] == 'Test Model 7', whos)
-    check('A / stages asked in order', [a['stage'] for a in s.asked] == ['map', 'numbers', 'formal', 'repair', 'appraise'], [a['stage'] for a in s.asked])
+    check('A / stages asked in order', [a['stage'] for a in s.asked] == ['map', 'numbers', 'formal', 'repair', 'appraise', 'brief', 'readback'], [a['stage'] for a in s.asked])
+    check('A / the brief is shown and confirmed', s.page.evaluate("() => !!document.querySelector('.brief-text') && !document.querySelector('#brief .unconfirmed') && /A second reading turned/.test(document.querySelector('#brief .brief-notes').textContent)"))
+    check('A / the writing step names the reader', whos[-1] == 'Test Model 7, tested by the prover', whos[-1])
     check('A / every call carries the page header and only stage, args, retry', all(a['header'] == '1' and a['keys'] == ['args', 'retry', 'stage'] for a in s.asked), s.asked[0]['keys'])
     by = {a['stage']: a['args'] for a in s.asked}
     check('A / argument shapes match the server contract',
           by['map'] == [sci['text']] and by['numbers'] == [sci['text']] and by['formal'][0] == sci['text'] and isinstance(by['formal'][1], dict)
-          and isinstance(by['repair'][1], list) and by['repair'][2] == 1 and isinstance(by['appraise'][1], dict))
+          and isinstance(by['repair'][1], list) and by['repair'][2] == 1 and isinstance(by['appraise'][1], dict)
+          and len(by['brief']) == 1 and isinstance(by['brief'][0]['claims'], list) and len(by['readback']) == 1 and isinstance(by['readback'][0]['sentences'], list))
     check('A / no call went to Anthropic', not s.key_calls)
     md = s.page.evaluate("() => window.__sequitur.markdown(window.__sequitur.state.R)")
     check('A / the exported report names the reader', "Test Model 7\u2019s assessment" in md)
@@ -232,15 +276,15 @@ const calls = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return o.prompt ? o.prompt.slice(0, 24) : o.code; })));
 """], input=recorded, capture_output=True, text=True, cwd=ROOT)
     built = json.loads(out.stdout or '[]')
-    starts = ['You are the first stage', 'You are the extraction s', 'You are the second stage', 'You are the repair stage', 'You are the final stage']
-    check('B / the real route accepts every call the page made', len(built) == 5 and all(b.startswith(x) for b, x in zip(built, starts)), built or out.stderr[-300:])
+    starts = ['You are the first stage', 'You are the extraction s', 'You are the second stage', 'You are the repair stage', 'You are the final stage', 'You are the writing stag', 'You are the read-back st']
+    check('B / the real route accepts every call the page made', len(built) == 7 and all(b.startswith(x) for b, x in zip(built, starts)), built or out.stderr[-300:])
 
     # C. the monthly allowance runs out in the middle of a check; the visitor continues with a key
     cfgC = good(sci); cfgC['formal'] = [{'status': 402, 'json': {'code': 'budget_exhausted'}}]
     s = Session(pw, 'C allowance spent, then own key', FREE, ask=cfgC, anthropic={k: {'json': v} for k, v in answers(sci).items()})
     s.start(sci['text'])
     st = s.settle()
-    s.expect(st, stages=['map:done', 'formal:fail', 'check:todo', 'repair:todo', 'numbers:done', 'appraise:todo'], runDisabled=True, keyOpen=True)
+    s.expect(st, stages=['map:done', 'formal:fail', 'check:todo', 'repair:todo', 'numbers:done', 'appraise:todo', 'brief:todo'], runDisabled=True, keyOpen=True)
     check('C / the error says the allowance is used up and the work is kept', 'used up' in (st['error'] or '') and 'Anthropic API key' in st['error'], st['error'])
     check('C / the status line changes', 'used up' in (st['viaText'] or ''), st['viaText'])
     s.use_key('short')
@@ -256,7 +300,7 @@ console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return 
     s.page.click('#progress [data-act=resume]')
     st = s.settle()
     s.expect(st, error=None, stages=ALL_DONE, reader='Claude Sonnet 5.5', via='key')
-    check('C / the resumed steps went to Anthropic only', len(s.asked) == asked_before and [c['stage'] for c in s.key_calls] == ['formal', 'repair', 'appraise'], [c['stage'] for c in s.key_calls])
+    check('C / the resumed steps went to Anthropic only', len(s.asked) == asked_before and [c['stage'] for c in s.key_calls] == ['formal', 'repair', 'appraise', 'brief', 'readback'], [c['stage'] for c in s.key_calls])
     c0 = s.key_calls[0]
     check('C / the call is a direct browser call with the key', c0['key'] == KEY and c0['browser'] == 'true' and c0['version'] == '2023-06-01' and c0['model'] == 'claude-sonnet-5-5'
           and c0['url'] == 'https://api.anthropic.com/v1/messages' and c0['max_tokens'] == 16000, c0)
@@ -307,10 +351,10 @@ console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return 
     st = s.settle()
     check('F / an unreadable answer is asked for again', [(a['stage'], a['retry']) for a in s.asked][:2] == [('map', False), ('map', True)], [(a['stage'], a['retry']) for a in s.asked])
     check('F / a rate limit is explained and the work is kept', 'limit for free checks' in (st['error'] or '') and 'Resume' in st['error'], st['error'])
-    s.expect(st, runDisabled=False, keyOpen=True, stages=['map:done', 'formal:done', 'check:done', 'repair:done', 'numbers:skip', 'appraise:fail'])
+    s.expect(st, runDisabled=False, keyOpen=True, stages=['map:done', 'formal:done', 'check:done', 'repair:done', 'numbers:skip', 'appraise:fail', 'brief:done'])
     s.page.click('#progress [data-act=resume]')
     st = s.settle()
-    s.expect(st, error=None, stages=['map:done', 'formal:done', 'check:done', 'repair:done', 'numbers:skip', 'appraise:done'])
+    s.expect(st, error=None, stages=['map:done', 'formal:done', 'check:done', 'repair:done', 'numbers:skip', 'appraise:done', 'brief:done'])
     s.close()
 
     # G. a free check reads a limited length, and says so

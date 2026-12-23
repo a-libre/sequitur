@@ -12,24 +12,57 @@ Paste a paper, an essay or a post, and Sequitur
 2. writes each inference in formal logic,
 3. tests each inference with a prover that runs in the browser,
 4. finds the unstated premises that the conclusion needs, and has the prover confirm them,
-5. recomputes the statistics that the text reports, and
-6. judges the steps that no logic can certify.
+5. recomputes the statistics that the text reports,
+6. judges the steps that no logic can certify, and
+7. writes the checked argument as a short piece of plain prose, and has the prover test that prose.
 
 Every finding is labelled as machine-checked or judged.
+
+### The plain-language brief
+
+The report opens with the argument as ordinary prose, above the formal detail. The brief is the shortest version of the argument that is formally valid, so it includes the premises that had to be added.
+
+- **It is written from the proof, not from the original text.** The writer is given the lines the prover accepted and nothing else. Each sentence names the lines it states, so the page knows which sentences the author never wrote. Those sentences begin "The argument assumes that", and the page marks each one "added" with its rating.
+- **The prose itself is tested.** A second call turns the sentences back into logic without seeing the proof. The prover then checks that each conclusion in the brief follows from the sentences that state its reasons, and that the final sentence is logically equivalent to the conclusion tested. The page reports the result, including when the prover does not confirm the brief.
+- **A draft gets one rewrite.** A draft is sent back once if it leaves out a line, blurs which lines were added, breaks the writing rules below, or fails the prover's test. If a draft still leaves out a line, the page shows the checked lines themselves in place of the prose.
+- **A brief exists only for a valid argument.** If the prover found no valid version of some step, nothing is written.
+
+A valid brief is not a true one. The brief can rest on an added premise that is doubtful, which is why the ratings stay attached to it.
+
+#### How the brief is written
+
+These are the rules the writer is given. They live in `BRIEF_STYLE` in `src/prompts.js`, and `src/brief.js` checks a draft against the ones a program can check.
+
+1. Purpose. The brief is the argument in ordinary prose, for a reader who will not read the logic. It says what the claims say and nothing more.
+2. Register. Write plainly and in an understated way, as a careful person explains an argument to a colleague. Do not try to be bold, clever, casual or persuasive. The argument speaks for itself.
+3. No commentary. Do not judge the argument, praise it or doubt it. Do not write verdicts such as "That does not follow" or "This is the key point". Do not use emphasis words such as "clearly", "obviously", "of course", "simply" or "in fact". Do not ask questions and do not address the reader. Do not write "I" or "we" unless the claim itself is about "I" or "we".
+4. One claim per sentence. Each sentence states one claim from the list, in full, as a complete grammatical sentence. Keep a sentence under 30 words where you can. Punctuate with commas and full stops. Do not use semicolons, colons, dashes, brackets, question marks or exclamation marks.
+5. Clear reference. The reader must never have to look back to find what a word refers to. Use "it", "they", "this" or "that" only when the noun it stands for is in the same sentence and nothing else in that sentence could be meant. Otherwise repeat the noun: write "the precautions", not "they". Never begin a sentence with "It", "They", "This" or "That" standing alone.
+6. One name for one thing. Once you call something "the worry", call it "the worry" every time. Do not vary a term for the sake of style.
+7. Concrete words. Prefer the plain, specific word to the abstract one. Write "the alignment worry expects no serious harm from today's systems", not "the observation is predicted by the hypothesis". Do not use the vocabulary of logic, such as "premise", "entails", "predicate" or "formula", and do not use symbols.
+8. Ordinary sentence shapes. The claims in the list are worded to mirror formulas, so do not copy their wording. Say each claim the way a person would say it. Write "When a feared harm depends on conditions that are not yet present, the absence of the harm so far is only weak evidence against the worry", not "For every feared harm, if it depends on conditions that are not yet present, then its absence so far is only weak evidence that the worry about it is unfounded". Do not begin a sentence with "For every", "For all" or "For any".
+9. Same strength. Say exactly as much as the claim says. Keep "all" as "all", "some" as "some", "may" as "may" and "should" as "should". A general rule stays general: word it plainly, but do not replace it with one example of it.
+10. Order and links. Keep the claims in the order given, so that each conclusion comes after the claims it follows from. Begin a sentence that states a conclusion with "So" or "Therefore". Do not add other linking words that assert a connection the claims do not state.
+11. Added claims. A claim with the role "added" was not stated by the author. Give it a sentence of its own that begins "The argument assumes that". Never blend an added claim into another sentence.
+12. Nothing else. Do not add an introduction, a summary, an example, a qualification or a closing remark. Every sentence states at least one claim from the list, and every claim on the list is stated.
 
 ## Building an argument
 
 Give Sequitur a thesis, with notes if you have any, and it
 
-1. writes two or three arguments for the thesis and one or two against it, in first-order logic with one shared vocabulary,
+1. writes the two strongest arguments for the thesis and the two strongest against it, in first-order logic with one shared vocabulary, each by the shortest honest route,
 2. has the prover test each one: the premises must entail the conclusion, every premise must be needed, the premises must be consistent, and no premise may restate the conclusion or merely link the others to it,
 3. sends the arguments that fail back to be rewritten, at most twice, and shows a failure as a failure if it remains,
-4. finds where the two sides collide: the smallest group of lines from an argument for and an argument against that cannot all be true, and
-5. does the confidence arithmetic: you set your confidence in each line, and the page gives the least confidence that logic lets you have in the conclusion.
+4. has every line read a second time by a referee that looks for counterexamples, rewrites an argument once if a line falls, and marks the lines that still fall,
+5. finds where the two sides collide: the smallest group of lines from an argument for and an argument against that cannot all be true,
+6. does the confidence arithmetic: you set your confidence in each line, and the page gives the least confidence that logic lets you have in the conclusion, and
+7. builds the tree: under every line it writes a smaller argument whose conclusion is exactly that line, or marks the line as a leaf and says what it rests on. The prover tests each of these too. One level is built with the arguments, and deeper levels are built when a reader opens a line.
+
+The result opens as a summary: one small diagram per argument, with a short form of each line, a dot for its rating, and the place where the two sides clash. A switch shows the full detail, with formulas, objections, counterexamples and the prover's own derivations.
 
 The conclusion of each argument is fixed by the code, not by the model. An argument for the thesis must prove the thesis formula, and an argument against it must prove its negation.
 
-A valid argument shows what a thesis costs. It does not show that the thesis is true. The prover checks the formulas. Whether each line is true, and whether each formula says what its sentence says, are judgments, and the page labels them as such.
+A valid argument shows what a thesis costs. It does not show that the thesis is true. The prover checks the formulas. Whether each line is true, and whether each formula says what its sentence says, are judgments, and the page labels them as such. The referee's verdicts are judgments as well: the same model that wrote a line reads it again under instructions to knock it down, which catches some bad lines and wrongly rejects some good ones.
 
 The confidence floor is `max(0, 1 - sum of (1 - p))` over the lines of an argument. It holds whatever the dependence between the lines. The page also shows the product of the confidences, which is the floor if the lines are independent. If the floors of an argument for and an argument against add up to more than 100%, the page says that the confidences contradict each other.
 
@@ -52,6 +85,7 @@ The page decides which mode it is in when it loads. If Claude's artifact runtime
 | `src/stats.js` | Recomputation of reported statistics. |
 | `src/prompts.js` | The prompt for each stage. The browser and the server share this file. |
 | `src/examples.js` | Three worked checks and one worked build, analysed in advance. |
+| `src/brief.js` | The plain-language brief: what it must say, the faults in a draft, and the prover's test of the prose. |
 | `src/build.js` | The build mode: the run, the collisions, the confidence arithmetic and its report. |
 | `src/app.js`, `src/page.html` | The pipeline and the page. |
 | `api/ask.js` | Runs one stage of a free check or a free build through Vercel AI Gateway. The prompt is built on the server. |
@@ -71,7 +105,7 @@ The settings live in `sequitur.config.json`, so changing one is a commit. An env
 | `maxChars` | `SEQ_MAX_CHARS` | The longest text a free check reads. |
 | `maxOutput` | `SEQ_MAX_OUTPUT` | The most tokens one answer may use. |
 | `artifactUrl` | `SEQ_ARTIFACT_URL` | The address of Sequitur inside Claude. The site offers it as an alternative when it is set. |
-| `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six, and one build makes one to three. The default is 60. |
+| `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six, and one build makes four to eight. The default is 60. |
 | `allowModels` | `SEQ_ALLOW_MODELS` | Extra models that a request may name. This is honoured on preview deployments only, and is used for model tests. |
 
 ## Choosing the model
@@ -119,7 +153,7 @@ A visitor can enter an Anthropic API key. The key is sent from the browser strai
 ```
 npm install
 node scripts/build.mjs
-npm test                        # engine, statistics, build mode and server
+npm test                        # engine, statistics, build mode, the brief and server
 python3 tests/test_pipeline.py  # checking, in the Claude form, with scripted answers
 python3 tests/test_hosted.py    # checking, in the hosted form, with scripted answers
 python3 tests/test_buildmode.py # building, in both forms, with scripted answers

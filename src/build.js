@@ -620,7 +620,7 @@ var SEQ_BUILD = (function () {
       if (worst < 2 || a.premises.length < 2) weakest = null;
       var h = '<article class="dg-card' + (gone ? ' gone' : !ok && st !== 'pending' ? ' failed' : '') + '"><h4>' + esc(a.title) + '</h4><ol class="dg-lines">';
       a.premises.forEach(function (p) {
-        h += digestItem(p, (p === weakest && !gone ? '<span class="dg-flag">weakest line</span>' : '') + (idle.indexOf(p.id) >= 0 ? '<span class="dg-flag">does no work</span>' : ''), ok);
+        h += digestItem(p, (p === weakest && !gone && p.verdict !== 'fails' ? '<span class="dg-flag">weakest line</span>' : '') + (idle.indexOf(p.id) >= 0 ? '<span class="dg-flag">does no work</span>' : ''), ok);
       });
       h += '</ol><p class="dg-so"><span class="dg-mark" aria-hidden="true">\u2234</span><span>' + (a.side === 'for' ? 'The thesis is true.' : 'The thesis is false.') + '</span></p>';
       var verdict = st === 'pending' ? chip('muted', 'Checking') : weak && ok ? chip('bad', 'Valid, but a line falls') : ok ? chip('ok', 'Valid') : chip(STATUS[st][0], STATUS[st][1]);

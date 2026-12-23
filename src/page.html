@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sequitur argument checker</title>
-<meta name="description" content="Paste a paper, an essay or a post. Sequitur writes the argument in formal logic, tests each step with a prover, finds the unstated premises, and recomputes the statistics.">
-<meta name="claude:search" content="Sequitur is an argument checker. Paste a paper, an essay or a post, and it maps the argument, writes it in formal logic, tests each step with a built-in prover, finds the unstated premises the conclusion needs, and recomputes reported statistics. Every finding is labelled as machine-checked or judged. It is a dark, calm, text-focused tool built around numbered proof sheets, set in the Sage &amp; Ink design system. Other names for it: logic checker, validity checker, paper checker, premise finder.">
+<meta name="description" content="Paste a paper, an essay or a post. Sequitur writes the argument in formal logic, tests each step with a prover, finds the unstated premises, recomputes the statistics, and writes the checked argument as plain prose.">
+<meta name="claude:search" content="Sequitur is an argument checker. Paste a paper, an essay or a post, and it maps the argument, writes it in formal logic, tests each step with a built-in prover, finds the unstated premises the conclusion needs, and recomputes reported statistics. It then writes the checked argument as a short plain-language brief, with every added premise marked. Every finding is labelled as machine-checked or judged. It is a dark, text-focused tool built around numbered proof sheets, set in the Sage &amp; Ink design system. Other names for it: logic checker, validity checker, paper checker, premise finder.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231C1B1A'/%3E%3Cg fill='%23CBDDC5'%3E%3Ccircle cx='16' cy='9' r='3.2'/%3E%3Ccircle cx='8.5' cy='22' r='3.2'/%3E%3Ccircle cx='23.5' cy='22' r='3.2'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -482,6 +482,16 @@ ul.tree li{margin:0 0 8px}
 .ttext{font-size:15px;line-height:1.55}
 .tstep{margin:6px 0 0 12px;padding:0 0 0 14px;border-left:1px solid var(--line-strong)}
 .tkind{margin:0 0 6px;font-size:13px;line-height:1.5;color:var(--soft);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+/* The plain-language brief: the argument as prose, set a little larger than the notes around it. */
+.brief-text{max-width:66ch;padding:22px 24px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card)}
+.brief-text p{margin:0;font-size:18px;line-height:1.6;color:var(--ink)} .brief-text p+p{margin-top:.9em}
+.bs.added{background:color-mix(in srgb,var(--caution-tint) 55%,transparent);box-shadow:inset 0 -1px 0 var(--marker);border-radius:2px;padding:1px 0}
+.btag{display:inline-block;font:400 10px/1.3 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;border-radius:var(--radius-pill);padding:2px 7px;vertical-align:2px;white-space:nowrap;color:var(--marker-ink);background:var(--caution-tint)}
+.btag.ok{color:var(--positive);background:var(--positive-tint)} .btag.bad{color:var(--danger);background:var(--danger-tint)}
+ul.brief-notes{max-width:66ch;margin:16px 0 0;font-size:14px;line-height:1.55;color:var(--muted)} ul.brief-notes li{margin:0 0 8px}
+ul.brief-notes li.unconfirmed{color:var(--marker-ink)}
+.brief-copy{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 0}
+@media (max-width:560px){.brief-text{padding:18px 16px}.brief-text p{font-size:17px}}
 .export{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .copy-area{flex:1 1 100%;min-height:10rem;font:400 13px/1.5 var(--font-mono)}
 </style>
@@ -538,15 +548,18 @@ ol.how b{display:block;font-weight:500;color:var(--ink)}
     <li><div><b>Repair.</b> When an inference fails, the model proposes the premises that are missing. The prover then confirms that they close the gap and that each one is needed.</div></li>
     <li><div><b>Recompute.</b> Reported statistics are recalculated from the numbers printed in the text: p-values from test statistics, percentages from counts, and more.</div></li>
     <li><div><b>Judge.</b> The model rates the added premises, and the steps that no logic can certify, against named standards of reasoning.</div></li>
+    <li><div><b>Write.</b> The model writes the checked argument as a short piece of plain prose, with every added premise marked. A second reading then turns that prose back into logic without seeing the proof, and the prover tests it.</div></li>
   </ol>
 
   <h3>Building an argument</h3>
   <ul class="plain">
-    <li>State a thesis. The model writes two or three arguments for it and one or two against it, in formal logic.</li>
+    <li>State a thesis. The model writes the two strongest arguments for it and the two strongest against it, in formal logic, each by the shortest route it can find.</li>
     <li>The prover tests each one. An argument passes only if it is valid, its lines do not contradict each other, and no line is the conclusion in disguise. The prover also marks any line that does no work.</li>
-    <li>The model gets one chance to rewrite an argument that fails. An argument that still fails is shown as failed.</li>
-    <li>The prover then finds where an argument for and an argument against collide: the smallest group of lines that cannot all be true.</li>
-    <li>You can set how sure you are of each line. The page computes the least confidence the conclusion can have. If your numbers for the two sides cannot both hold, it says so.</li>
+    <li>The model gets two chances to rewrite an argument that fails. An argument that still fails is shown as failed.</li>
+    <li>Every line is then read a second time, by a referee whose job is to find a counterexample. An argument with a line that falls is rewritten once. A line that still falls is marked, with its counterexample. This is a judgment, and it can be wrong in either direction.</li>
+    <li>The prover finds where an argument for and an argument against collide: the smallest group of lines that cannot all be true.</li>
+    <li>An argument is a tree. Open any line to see a smaller argument whose conclusion is that line, tested by the prover in the same way. A leaf is a line where the tree stops, because it rests on evidence, a definition or a basic value. One level is built with the arguments. Deeper levels are built when you open them.</li>
+    <li>The result opens as a summary. Switch to the full detail to see the formulas, the objections and the prover&rsquo;s derivations, and to set how sure you are of each line. The page computes the least confidence the conclusion can have. If your numbers for the two sides cannot both hold, it says so.</li>
     <li>A valid argument shows what a thesis costs. It does not show that the thesis is true.</li>
   </ul>
   <h3>Links, and interrupted checks</h3>
