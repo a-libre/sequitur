@@ -55,8 +55,9 @@ Give Sequitur a thesis, with notes if you have any, and it
 3. sends the arguments that fail back to be rewritten, at most twice, and shows a failure as a failure if it remains,
 4. has every line read a second time by a referee that looks for counterexamples, rewrites an argument once if a line falls, and marks the lines that still fall,
 5. finds where the two sides collide: the smallest group of lines from an argument for and an argument against that cannot all be true,
-6. does the confidence arithmetic: you set your confidence in each line, and the page gives the least confidence that logic lets you have in the conclusion, and
-7. builds the tree: under every line it writes a smaller argument whose conclusion is exactly that line, or marks the line as a leaf and says what it rests on. The prover tests each of these too. One level is built with the arguments, and deeper levels are built when a reader opens a line.
+6. does the confidence arithmetic: you set your confidence in each line, and the page gives the least confidence that logic lets you have in the conclusion,
+7. writes each argument as a short piece of plain prose, has a second reading turn the prose back into logic without seeing the argument, and has the prover test that the conclusion still follows, and
+8. builds the tree: under every line it writes a smaller argument whose conclusion is exactly that line, or marks the line as a leaf and says what it rests on. The prover tests each of these too. One level is built with the arguments, and deeper levels are built when a reader opens a line.
 
 The result opens as a summary: one small diagram per argument, with a short form of each line, a dot for its rating, and the place where the two sides clash. A switch shows the full detail, with formulas, objections, counterexamples and the prover's own derivations.
 
@@ -107,7 +108,7 @@ The settings live in `sequitur.config.json`, so changing one is a commit. An env
 | `effort` | `SEQ_EFFORT` | How hard the model thinks before it answers: `minimal`, `low`, `medium` or `high`. Left out, the model decides. |
 | `quickEffort` | `SEQ_QUICK_EFFORT` | The same, for a visitor who picks the quicker setting. The default is `low`. |
 | `artifactUrl` | `SEQ_ARTIFACT_URL` | The address of Sequitur inside Claude. The site offers it as an alternative when it is set. |
-| `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six, and one build makes four to eight. The default is 60. |
+| `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about eight, and one build makes twelve to twenty. The default is 60, and this site sets 120. |
 | `allowModels` | `SEQ_ALLOW_MODELS` | Extra models that a request may name. This is honoured on preview deployments only, and is used for model tests. |
 
 ## Choosing the model

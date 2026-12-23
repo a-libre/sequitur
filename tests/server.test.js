@@ -265,12 +265,14 @@ test('the in-memory limiter stops a burst from one address', async () => {
   assert.deepEqual([allow('a'), allow('a'), allow('a'), allow('a'), allow('b')], [true, true, true, false, true]);
   await withEnv({ SEQ_MODEL: 'anthropic/claude-haiku-5.5', SEQ_FREE: 'on' }, async () => {
     await withFetch(gatewayOk('{}'), async () => {
+      // the route's own limit is the one this repository sets, so the test reads it
       let last = 0;
-      for (let i = 0; i < 61; i++) {
+      const max = gateway.config({}).rateMax;
+      for (let i = 0; i < max + 1; i++) {
         const res = fakeRes();
         await ask(fakeReq({ headers: { 'x-sequitur': '1', host: 'h.test', 'x-forwarded-for': '198.51.100.77', 'x-vercel-oidc-token': 't' }, body: { stage: 'map', args: [TEXT] } }), res);
         last = res.statusCode;
-        if (i < 60) assert.equal(res.statusCode, 200);
+        if (i < max) assert.equal(res.statusCode, 200);
       }
       assert.equal(last, 429);
     });

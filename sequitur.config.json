@@ -4,5 +4,6 @@
   "maxChars": 40000,
   "maxOutput": 32000,
   "allowModels": [],
-  "artifactUrl": ""
+  "artifactUrl": "",
+  "rateMax": 120
 }
