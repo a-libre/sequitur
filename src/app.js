@@ -859,13 +859,18 @@
   function resume() {
     var R = S.R;
     if (S.running || !canContinue(R)) return;
+    useDepthShown(R);
     pipeline(R, {});
   }
+  // on the site the reader can change between a first run and a later one (a free run, then the visitor's own key),
+  // so a check that is continued uses the setting the page shows now
+  function useDepthShown(R) { if (HOSTED) R.tier = depth() === 'quick' ? 'default' : 'complex'; }
   // Run one stage again, with a new answer from Claude, and then whatever depends on it.
   function rerun(k) {
     var R = S.R;
     if (S.running || !canContinue(R)) return;
     invalidate(R, k);
+    useDepthShown(R);
     if (k === 'numbers') S.numChecks = {}; else if (k !== 'appraise' && k !== 'brief') S.checks = {};
     var fresh = {}; fresh[k] = true;
     pipeline(R, fresh);
@@ -1085,6 +1090,8 @@
   function renderHosted() {
     if (!HOSTED) return;
     var st = H.status, via = $('#via'), free = !!(st && st.free);
+    // a free run starts on the quicker setting, which takes about a minute; a visitor's own key starts on the thorough one
+    if (!H.depthChosen) setDepth(H.key ? 'thorough' : 'quick');
     var tier = depth() === 'quick' ? 'default' : 'complex';
     var t, building = S.mode === 'build';
     if (building) {
@@ -1810,6 +1817,7 @@
     $('#depth-wrap').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-depth]') : null;
       if (!b || S.running) return;
+      H.depthChosen = true;
       setDepth(b.getAttribute('data-depth'));
       if (HOSTED) renderHosted();
     });

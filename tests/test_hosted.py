@@ -74,6 +74,7 @@ SNAP = """() => {
     viaText: txt('#via'), viaClaude: txt('#via-claude'), claudeHref: document.querySelector('#via-claude a').getAttribute('href'),
     hostedShown: !document.getElementById('hosted').hidden,
     depthShown: !document.getElementById('depth-wrap').hidden,
+    depth: (document.querySelector('#depth-wrap [aria-pressed="true"]') || { getAttribute: () => null }).getAttribute('data-depth'),
     keyOpen: document.getElementById('keybox').open, keyMsg: txt('#key-msg'), forgetShown: !document.getElementById('key-forget').hidden,
     keyField: document.getElementById('key').value, hasKey: !!H.key,
     stored: sessionStorage.getItem('sequitur.key'),
@@ -257,7 +258,7 @@ with sync_playwright() as pw:
     check('A / the brief is shown and confirmed', s.page.evaluate("() => !!document.querySelector('.brief-text') && !document.querySelector('#brief .unconfirmed') && /A second reading turned/.test(document.querySelector('#brief .brief-notes').textContent)"))
     check('A / the writing step names the reader', whos[-1] == 'Test Model 7, tested by the prover', whos[-1])
     check('A / every call carries the page header and only stage, args, retry, quick', all(a['header'] == '1' and a['keys'] == ['args', 'quick', 'retry', 'stage'] for a in s.asked), s.asked[0]['keys'])
-    check('A / the thorough setting asks for less thinking only where the numbers are read', [a['stage'] for a in s.asked if a.get('quick') is not False] == ['numbers'], [(a['stage'], a.get('quick')) for a in s.asked])
+    check('A / a free check starts on the quicker setting, so every call asks for less thinking', all(a.get('quick') is True for a in s.asked) and st['depth'] == 'quick', [(a['stage'], a.get('quick')) for a in s.asked])
     by = {a['stage']: a['args'] for a in s.asked}
     check('A / argument shapes match the server contract',
           by['map'] == [sci['text']] and by['numbers'] == [sci['text']] and by['formal'][0] == sci['text'] and isinstance(by['formal'][1], dict)
