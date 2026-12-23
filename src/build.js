@@ -818,7 +818,7 @@ var SEQ_BUILD = (function () {
         h += '<p class="dg-note">' + prov('machine') + ' Whoever is right about ' + (k.items.length === 1 && k.items[0].kind === 'pair' ? 'this pair' : 'these lines') + ' wins the exchange, so this is where evidence matters most.</p>';
       }
       h += '</div><p class="dg-key"><span class="k ok"><span class="dg-dot"></span>few would dispute it</span><span class="k warn"><span class="dg-dot"></span>contestable</span><span class="k bad"><span class="dg-dot"></span>doubtful</span><span class="k leafkey"><span class="dg-dot"></span>a leaf, where the tree stops</span>' +
-        '<span class="k-note">Open a line to see the argument under it. Validity is machine-checked. The colour of a line is a judgment by ' + esc(who()) + '.</span></p></section>';
+        '<span class="k-note"><span class="screen-only">Open a line to see the argument under it. </span>Validity is machine-checked. The colour of a line is a judgment by ' + esc(who()) + '.</span></p></section>';
       return h;
     }
     function renderBanner(B) {
