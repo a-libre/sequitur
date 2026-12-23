@@ -67,6 +67,19 @@ A valid argument shows what a thesis costs. It does not show that the thesis is 
 
 The confidence floor is `max(0, 1 - sum of (1 - p))` over the lines of an argument. It holds whatever the dependence between the lines. The page also shows the product of the confidences, which is the floor if the lines are independent. If the floors of an argument for and an argument against add up to more than 100%, the page says that the confidences contradict each other.
 
+## Exporting a result
+
+Every report, in both modes, has two export buttons.
+
+- **Markdown.** The report as plain text, copied to the clipboard.
+- **PDF.** The report as it looks on the page, in the same design, as a file to share. It shows what is on screen: the summary or the full detail, with the lines that are open.
+
+The PDF is made in the browser (`src/pdfout.js`), and the report is not sent to a server. The page lays a copy of the report out in sheets, letter in North America and A4 elsewhere. A box that a page break would cut is moved whole to the next sheet, a heading stays with what it heads, and no cut crosses a line of text. [html2canvas-pro](https://github.com/yorickshan/html2canvas-pro) draws each sheet and [jsPDF](https://github.com/parallax/jsPDF) writes the file. Both load only when a PDF is asked for, and the browser refuses either file if it does not match its pinned fingerprint.
+
+Each sheet is a picture, so the text of the PDF cannot be selected or searched, and a long report makes a file of a few megabytes. The Markdown copy is the export to use for text.
+
+On the hosted site the file is an ordinary download. Inside Claude a page may not start a download itself, so the file goes through Claude's `downloads` capability, and the viewer confirms the save. The button is hidden when that capability is not available, which is the case for someone outside the owner's organization who opens the public link.
+
 ## Two forms of one page
 
 The same sources build two things (`node scripts/build.mjs`):
@@ -88,6 +101,7 @@ The page decides which mode it is in when it loads. If Claude's artifact runtime
 | `src/examples.js` | Three worked checks and one worked build, analysed in advance. |
 | `src/brief.js` | The plain-language brief: what it must say, the faults in a draft, and the prover's test of the prose. |
 | `src/build.js` | The build mode: the run, the collisions, the confidence arithmetic and its report. |
+| `src/pdfout.js` | The PDF export: the layout in sheets and the drawing of each sheet. |
 | `src/app.js`, `src/page.html` | The pipeline and the page. |
 | `api/ask.js` | Runs one stage of a free check or a free build through Vercel AI Gateway. The prompt is built on the server. |
 | `api/read.js` | Fetches a page that a visitor links to, and returns its text. |
@@ -158,13 +172,14 @@ A visitor can enter an Anthropic API key. The key is sent from the browser strai
 ```
 npm install
 node scripts/build.mjs
-npm test                        # engine, statistics, build mode, the brief and server
+npm test                        # engine, statistics, build mode, the brief, the PDF layout and server
 python3 tests/test_pipeline.py  # checking, in the Claude form, with scripted answers
 python3 tests/test_hosted.py    # checking, in the hosted form, with scripted answers
 python3 tests/test_buildmode.py # building, in both forms, with scripted answers
+python3 tests/test_pdf.py       # the PDF export, in both forms; every file made is opened and looked at
 ```
 
-The three browser suites need Python with Playwright, and Chrome at `/usr/bin/google-chrome`.
+The four browser suites need Python with Playwright, and Chrome at `/usr/bin/google-chrome`. The PDF suite also needs Pillow and the `pdfinfo` and `pdftoppm` tools from Poppler.
 
 ## License
 
@@ -175,6 +190,8 @@ It uses this third-party software, each under its own license:
 | Software | License | Where it is used |
 | --- | --- | --- |
 | [pdf.js](https://github.com/mozilla/pdf.js) (`pdfjs-dist`) | Apache-2.0 | Reads PDF files in the browser. The hosted site serves a copy from `/vendor/pdfjs/`. |
+| [html2canvas-pro](https://github.com/yorickshan/html2canvas-pro) | MIT | Draws a report for the PDF export. The hosted site serves a copy from `/vendor/pdfexport/`. |
+| [jsPDF](https://github.com/parallax/jsPDF) | MIT | Writes the PDF file. The hosted site serves a copy from `/vendor/pdfexport/`. |
 | [Readability](https://github.com/mozilla/readability) | Apache-2.0 | Extracts the text of a linked page on the server. |
 | [linkedom](https://github.com/WebReflection/linkedom) | ISC | Parses a linked page on the server. |
 | [undici](https://github.com/nodejs/undici) | MIT | Fetches a linked page on the server. |

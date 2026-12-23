@@ -1610,7 +1610,55 @@
     return h + '</ul></section>';
   }
   function renderExport() {
-    return '<section class="block export"><button type="button" class="btn ghost" data-act="copy">Copy this report as Markdown</button><span id="copy-msg" class="fine" role="status"></span><textarea id="copy-area" class="copy-area" hidden readonly aria-label="Report as Markdown"></textarea></section>';
+    return '<section class="block export"><button type="button" class="btn ghost" data-act="copy">Copy this report as Markdown</button>' + pdfButton('data-act="pdf"', 'Download this report as a PDF', 'btn ghost') +
+      '<span id="copy-msg" class="fine" role="status"></span><textarea id="copy-area" class="copy-area" hidden readonly aria-label="Report as Markdown"></textarea></section>';
+  }
+
+  // ------------------------------------------------------------------ PDF export
+  /* On the site the file is handed to the browser as an ordinary download. Inside Claude a page may not start a download,
+   * so the file goes through Claude's own save service, and the button shows only once that service has answered. */
+  var saver = null, pdfBusy = false;
+  function pdfButton(attr, label, cls) { return '<button type="button" class="' + cls + ' pdfbtn" ' + attr + '>' + esc(label) + '</button>'; }
+  function initPdf() {
+    var root = document.documentElement;
+    if (HOSTED) { root.setAttribute('data-pdf', '1'); return; }
+    if (!(window.claude && typeof window.claude.use === 'function')) return;
+    Promise.resolve(window.claude.use('downloads')).then(function (d) {
+      if (d && typeof d.save === 'function') { saver = d; root.setAttribute('data-pdf', '1'); }
+    }, function () {});
+  }
+  function deliver(made) {
+    if (saver) return saver.save({ filename: made.filename, data: made.blob }).then(function () { return 'saved'; });
+    var url = URL.createObjectURL(made.blob), a = document.createElement('a');
+    a.href = url; a.download = made.filename; a.style.display = 'none';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 4000);
+    return Promise.resolve('saved');
+  }
+  var PDF_FAIL = {
+    declined: 'The download was cancelled. Nothing was saved.',
+    rate_limited: 'Another download is still waiting for an answer. Try again in a moment.',
+    host_unavailable: 'This app cannot save files. Open Sequitur in a browser or on a computer to save the PDF.',
+    too_large: 'The PDF is too large to save here. The Markdown copy still works.'
+  };
+  // o: node, title, kind, button, msg (the element that reports progress)
+  function exportPdf(o) {
+    if (pdfBusy || !o.node || !o.node.firstChild) return;
+    pdfBusy = true;
+    var label = o.button.textContent, say = function (t) { o.msg.textContent = t; };
+    o.button.disabled = true;
+    SEQ_PDF.make({ node: o.node, title: o.title, kind: o.kind, site: HOSTED ? location.host : 'sequitur.fyi', lang: navigator.language,
+      base: document.documentElement.getAttribute('data-pdfexport') || '', onProgress: say
+    }).then(function (made) {
+      say('Saving ' + plural(made.pages, 'page', 'pages') + '.');
+      return deliver(made).then(function () { say('The PDF has ' + plural(made.pages, 'page', 'pages') + '. Its text is part of a picture, so it cannot be selected. Use the Markdown copy for text.'); });
+    }).then(null, function (e) {
+      var code = e && e.code;
+      if (code && PDF_FAIL[code]) say(PDF_FAIL[code]);
+      else if (code) say('The PDF could not be saved here. The Markdown copy still works.');
+      else if (e && e.message === 'load') say('The parts that make the PDF could not be loaded. Check the connection and try again.');
+      else say('The PDF could not be made. The Markdown copy still works.');
+    }).then(function () { pdfBusy = false; o.button.disabled = false; o.button.textContent = label; });
   }
 
   // ------------------------------------------------------------------ Markdown export
@@ -1685,6 +1733,10 @@
       var md = markdown(R), msg = $('#copy-msg'), area = $('#copy-area');
       var fallback = function () { area.hidden = false; area.value = md; area.focus(); area.select(); msg.textContent = 'Copying was blocked. The report is in the box below. Select it and copy it.'; };
       try { navigator.clipboard.writeText(md).then(function () { msg.textContent = 'The report is on your clipboard.'; }, fallback); } catch (x) { fallback(); }
+      return;
+    }
+    if (act === 'pdf') {
+      exportPdf({ node: $('#report'), title: R.map && R.map.title, kind: 'Argument check', button: t, msg: $('#copy-msg') });
       return;
     }
     if (act === 'copy-brief') {
@@ -1825,7 +1877,7 @@
     initDrawer();
     if (typeof SEQ_BUILD !== 'undefined' && $('#breport')) {
       BUILD = SEQ_BUILD.init({ $: $, esc: esc, plural: plural, clone: clone, cap: cap, logic: logic, ask: ask, provider: provider, S: S, HOSTED: HOSTED, depth: depth,
-        errorCopy: errorCopy, hostedFailure: hostedFailure, chip: chip, isCancel: isCancel, secs: secs, cleanFormula: cleanFormula, refresh: renderControls });
+        pdfButton: pdfButton, exportPdf: exportPdf, errorCopy: errorCopy, hostedFailure: hostedFailure, chip: chip, isCancel: isCancel, secs: secs, cleanFormula: cleanFormula, refresh: renderControls });
       $('#modes').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-mode]') : null; if (b) setMode(b.getAttribute('data-mode')); });
     }
     $('#src').addEventListener('input', updateCount);
@@ -1854,6 +1906,7 @@
     var wanted = null;
     try { wanted = location.hash === '#build' ? 'build' : location.hash === '#check' ? 'check' : localStorage.getItem(MODE_KEY); } catch (e) { /* storage is optional */ }
     if (BUILD && wanted === 'build') setMode('build');
+    initPdf();
     document.documentElement.setAttribute('data-ready', '1');
   }
   var hot = window.claude && window.claude.hot;

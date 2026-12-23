@@ -995,7 +995,7 @@ var SEQ_BUILD = (function () {
         '<li>The confidence figures are floors. They say how low the conclusion can go, given your numbers. They do not say how likely it is.</li></ul></section>';
     }
     function renderExport() {
-      return '<section class="block export"><button type="button" class="btn small ghost" data-build="copy">Copy this as Markdown</button><span class="fine" id="bcopy-msg" role="status"></span></section>';
+      return '<section class="block export"><button type="button" class="btn small ghost" data-build="copy">Copy this as Markdown</button>' + core.pdfButton('data-build="pdf"', 'Download this as a PDF', 'btn small ghost') + '<span class="fine" id="bcopy-msg" role="status"></span></section>';
     }
     function markdown(B) {
       B = B || V.B; if (!B || !B.thesis) return '';
@@ -1057,6 +1057,8 @@ var SEQ_BUILD = (function () {
       if (t) { toggleSub(t.getAttribute('data-sub')); return; }
       var v = e.target.closest ? e.target.closest('[data-view-to]') : null;
       if (v) { setView(v.getAttribute('data-view-to'), v.getAttribute('data-arg')); return; }
+      var pb = e.target.closest ? e.target.closest('[data-build="pdf"]') : null;
+      if (pb) { core.exportPdf({ node: host, title: V.B && V.B.thesis && V.B.thesis.reading, kind: V.view === 'summary' ? 'Arguments for and against, in summary' : 'Arguments for and against, in full', button: pb, msg: $('#bcopy-msg') }); return; }
       var b = e.target.closest ? e.target.closest('[data-build="copy"], [data-build="copy-briefs"]') : null; if (!b) return;
       var briefs = b.getAttribute('data-build') === 'copy-briefs';
       var text = briefs ? briefsText() : markdown(), msg = $(briefs ? '#bbrief-msg' : '#bcopy-msg');

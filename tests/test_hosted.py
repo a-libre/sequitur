@@ -389,7 +389,7 @@ console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return 
     st = s.settle()
     check('I / the text of the PDF is in the box', 'Line 15 of the paper states a premise' in st['src'] and len(st['src']) > 800, st['src'][:120])
     s.expect(st, error=None, stages=ALL_DONE)
-    libs = s.page.evaluate("() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /pdf/.test(n))")
+    libs = s.page.evaluate("() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /pdf(\\.worker)?\\.min\\.js/.test(n))")
     check('I / the PDF library came from this site', libs and all(u.startswith(BASE + '/vendor/pdfjs/') for u in libs), libs)
     s.close()
 

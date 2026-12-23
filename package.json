@@ -4,10 +4,12 @@
   "private": true,
   "license": "MIT",
   "description": "An argument checker: formal logic, a built-in prover, hidden premises and recomputed statistics.",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/test_engine.js && node tests/test_stats.js && node tests/test_build.js && node tests/test_brief.js && node --test tests/server.test.js"
+    "test": "node tests/test_engine.js && node tests/test_stats.js && node tests/test_build.js && node tests/test_brief.js && node tests/test_pdfout.js && node --test tests/server.test.js"
   },
   "dependencies": {
     "@mozilla/readability": "0.6.0",
@@ -15,6 +17,8 @@
     "undici": "8.14.1"
   },
   "devDependencies": {
+    "html2canvas-pro": "2.6.9",
+    "jspdf": "4.2.1",
     "pdfjs-dist": "3.11.174"
   }
 }
