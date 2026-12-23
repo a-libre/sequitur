@@ -95,6 +95,10 @@ test('settings come from the environment', () => {
   assert.equal(gateway.config({}, {}).free, false);
   assert.equal(gateway.config({ SEQ_FREE: 'on' }, {}).free, false, 'free checks need a model');
   assert.equal(gateway.config({ SEQ_FREE: 'yes', SEQ_MODEL: 'a/b' }, {}).free, false, 'only "on" turns free checks on');
+  assert.equal(gateway.config({}, {}).effort, '', 'by default the model decides how hard to think');
+  assert.equal(gateway.config({}, { effort: 'Low' }).effort, 'low');
+  assert.equal(gateway.config({ SEQ_EFFORT: 'medium' }, { effort: 'low' }).effort, 'medium');
+  assert.equal(gateway.config({}, { effort: 'ludicrous' }).effort, '');
   const c = gateway.config({ SEQ_FREE: 'on', SEQ_MODEL: ' openai/gpt-5.6-luna ', SEQ_ALLOW_MODELS: 'a/b, c/d ,', SEQ_MAX_CHARS: '5', SEQ_ARTIFACT_URL: 'https://evil.example/x' }, {});
   assert.equal(c.free, true);
   assert.deepEqual(c.model, { id: 'openai/gpt-5.6-luna', label: 'GPT 5.6 Luna' });
@@ -131,6 +135,8 @@ test('the gateway call maps answers and failures', async () => {
   assert.equal(seen.url, gateway.GATEWAY);
   assert.equal(seen.init.headers.authorization, 'Bearer t');
   assert.deepEqual(JSON.parse(seen.init.body), { model: 'm/x', messages: [{ role: 'user', content: 'p' }], max_tokens: 100 });
+  await gateway.complete(Object.assign({ fetch: async (url, init) => { seen = { url, init }; return gatewayOk('{}')(); }, effort: 'low' }, base));
+  assert.deepEqual(JSON.parse(seen.init.body).reasoning, { effort: 'low' }, 'an effort is passed on to the gateway');
 
   out = await gateway.complete(Object.assign({ fetch: gatewayOk('{"a":', 'length') }, base));
   assert.equal(out.truncated, true);
