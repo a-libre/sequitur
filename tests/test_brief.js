@@ -91,6 +91,8 @@ function setup(ex) {
   ok('logic jargon is flagged', /logic term "premise"/.test(soft(draft((s) => { s[0].text = 'The first premise is that anyone who is not watched does not work.'; }))));
   ok('notation is flagged', /logic notation/.test(soft(draft((s) => { s[0].text = 'Watched(x) -> Works(x) holds for everyone.'; }))));
   ok('a dash or a question mark is flagged', /punctuation other than/.test(soft(draft((s) => { s[0].text = 'Anyone who is not watched \u2014 at home or elsewhere \u2014 does not work.'; }))));
+  ok('a clock time is not stray punctuation', !/punctuation other than/.test(soft(draft((s) => { s[0].text = 'Anyone who is not watched before 8:30 does not work.'; }))));
+  ok('a colon elsewhere is still flagged', /punctuation other than/.test(soft(draft((s) => { s[0].text = 'One rule holds: anyone who is not watched before 8:30 does not work.'; }))));
   ok('a sentence worded like a formula is flagged', /worded like a formula/.test(soft(draft((s) => { s[0].text = 'For every person, if the person is not watched, then the person does not work.'; }))));
   ok('an added premise worded like a formula is flagged too', /Sentence 5 is worded like a formula/.test(soft(draft((s) => { s[4].text = 'The argument assumes that for every company and every person the company employs, the person is at home.'; }))));
   ok('a very long sentence is flagged', /longer than 40 words/.test(soft(draft((s) => { s[0].text = Array(45).fill('word').join(' ') + '.'; }))));

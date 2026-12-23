@@ -174,7 +174,8 @@ var SEQ_BRIEF = (function () {
       var jg = JARGON.exec(s.text); if (jg) soft.push('Sentence ' + n + ' uses the logic term "' + jg[0] + '". Use ordinary words.');
       if (NOTATION.test(s.text)) soft.push('Sentence ' + n + ' contains logic notation. Use ordinary words.');
       if (FORMULAIC.test(s.text)) soft.push('Sentence ' + n + ' is worded like a formula. Say it the way a person would say it, and keep it exactly as strong.');
-      if (/[;:()\u2014\u2013!?]/.test(s.text)) soft.push('Sentence ' + n + ' uses punctuation other than commas and full stops. Rewrite it with commas and full stops only.');
+      // a clock time such as 8:30 is not punctuation
+      if (/[;:()\u2014\u2013!?]/.test(s.text.replace(/\d:\d/g, ''))) soft.push('Sentence ' + n + ' uses punctuation other than commas and full stops. Rewrite it with commas and full stops only.');
     });
     P.claims.forEach(function (c) {
       if (cited[c.id] === undefined) hard.push('No sentence states claim ' + c.id + ': "' + c.text + '"');
@@ -287,7 +288,10 @@ var SEQ_BRIEF = (function () {
     }).join('\n\n');
   }
 
-  return { plan: plan, writerData: writerData, readerData: readerData, normalize: normalize, kindOf: kindOf, problems: problems, strip: strip,
+  // The names of individuals that a list of formulas mentions. Build mode makes its own plan and needs them for the second reader.
+  function names(formulas) { var out = []; arr(formulas).forEach(function (f) { namesIn(f, out); }); return out; }
+
+  return { names: names, plan: plan, writerData: writerData, readerData: readerData, normalize: normalize, kindOf: kindOf, problems: problems, strip: strip,
     assemble: assemble, applyReadback: applyReadback, check: check, paragraphs: paragraphs, sentenceText: sentenceText, text: text };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SEQ_BRIEF;
