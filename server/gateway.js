@@ -6,6 +6,7 @@ var GATEWAY = 'https://ai-gateway.vercel.sh/v1/chat/completions';
 
 var LABELS = {
   'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5',
+  'anthropic/claude-sonnet-5.6': 'Claude Sonnet 5.6',
   'anthropic/claude-sonnet-5.5': 'Claude Sonnet 5.5',
   'openai/gpt-5.6-luna': 'GPT 5.6 Luna',
   'openai/gpt-oss-120b': 'GPT OSS 120B',

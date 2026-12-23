@@ -296,16 +296,16 @@ console.log(JSON.stringify(calls.map(c => { const o = ask.build(c, cfg); return 
     s.use_key(KEY)
     st = s.snap()
     s.expect(st, hasKey=True, runDisabled=False, keyField='', stored=None, forgetShown=True, depthShown=True)
-    check('C / with a key, the page says Claude reads the text', 'your own Anthropic API key' in st['viaText'] and 'Claude Sonnet 5.5' in st['viaText'], st['viaText'])
+    check('C / with a key, the page says Claude reads the text', 'your own Anthropic API key' in st['viaText'] and 'Claude Sonnet 5.6' in st['viaText'], st['viaText'])
     check('C / privacy note says the site never receives the text', 'this site never receives it' in st['privacy'], st['privacy'])
     asked_before = len(s.asked)
     s.page.click('#progress [data-act=resume]')
     st = s.settle()
-    s.expect(st, error=None, stages=ALL_DONE, reader='Claude Sonnet 5.5', via='key')
+    s.expect(st, error=None, stages=ALL_DONE, reader='Claude Sonnet 5.6', via='key')
     check('C / the resumed steps went to Anthropic only', len(s.asked) == asked_before and [c['stage'] for c in s.key_calls] == ['formal', 'repair', 'appraise', 'brief', 'readback'], [c['stage'] for c in s.key_calls])
     c0 = s.key_calls[0]
-    check('C / the call is a direct browser call with the key', c0['key'] == KEY and c0['browser'] == 'true' and c0['version'] == '2023-06-01' and c0['model'] == 'claude-sonnet-5-5'
-          and c0['url'] == 'https://api.anthropic.com/v1/messages' and c0['max_tokens'] == 16000, c0)
+    check('C / the call is a direct browser call with the key', c0['key'] == KEY and c0['browser'] == 'true' and c0['version'] == '2023-06-01' and c0['model'] == 'claude-sonnet-5-6'
+          and c0['url'] == 'https://api.anthropic.com/v1/messages' and c0['max_tokens'] == 21000, c0)
     s.page.click('#depth-wrap [data-depth="quick"]')
     check('C / the quicker setting names the smaller model', 'Claude Haiku 5.5' in s.snap()['viaText'])
     s.page.click('#key-forget')
