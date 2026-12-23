@@ -27,9 +27,11 @@ function label(id) {
  *   free         SEQ_FREE          true (or "on") to offer free checks
  *   maxChars     SEQ_MAX_CHARS     the longest text a free check reads
  *   maxOutput    SEQ_MAX_OUTPUT    the most tokens one answer may use
+ *   effort       SEQ_EFFORT        how hard the model thinks before it answers: minimal, low, medium or high. Left out, the model decides
  *   allowModels  SEQ_ALLOW_MODELS  extra models a request may name. Honoured on preview deployments only, for model tests
  *   artifactUrl  SEQ_ARTIFACT_URL  the address of Sequitur inside Claude, offered as an alternative
  *   rateMax      SEQ_RATE_MAX      the most model calls one address may make in ten minutes (one check makes about eight) */
+var EFFORTS = ['minimal', 'low', 'medium', 'high'];
 var FILE = {};
 try { FILE = require('../sequitur.config.json'); } catch (e) { /* the file is optional */ }
 
@@ -48,7 +50,9 @@ function config(env, file) {
   var maxOutput = parseInt(env.SEQ_MAX_OUTPUT || file.maxOutput, 10);
   var artifactUrl = String(env.SEQ_ARTIFACT_URL || file.artifactUrl || '');
   var rateMax = parseInt(env.SEQ_RATE_MAX || file.rateMax, 10);
+  var effort = String(env.SEQ_EFFORT || file.effort || '').trim().toLowerCase();
   return {
+    effort: EFFORTS.indexOf(effort) >= 0 ? effort : '',
     free: free && !!id,
     model: { id: id, label: label(id) },
     allow: allow,
@@ -92,7 +96,9 @@ async function complete(opts) {
       r = await fetchImpl(GATEWAY, {
         method: 'POST',
         headers: { authorization: 'Bearer ' + opts.token, 'content-type': 'application/json' },
-        body: JSON.stringify({ model: opts.model, messages: [{ role: 'user', content: opts.prompt }], max_tokens: opts.maxOutput }),
+        body: JSON.stringify(opts.effort
+          ? { model: opts.model, messages: [{ role: 'user', content: opts.prompt }], max_tokens: opts.maxOutput, reasoning: { effort: opts.effort } }
+          : { model: opts.model, messages: [{ role: 'user', content: opts.prompt }], max_tokens: opts.maxOutput }),
         signal: ctl.signal
       });
       if (r.status !== 429 || attempt >= waits.length) break;
@@ -135,4 +141,4 @@ async function complete(opts) {
   }
 }
 
-module.exports = { config: config, complete: complete, tokenFrom: tokenFrom, label: label, GATEWAY: GATEWAY };
+module.exports = { config: config, complete: complete, tokenFrom: tokenFrom, label: label, GATEWAY: GATEWAY, EFFORTS: EFFORTS };
