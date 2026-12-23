@@ -167,8 +167,9 @@
     return {
       kind: 'free',
       label: function () { return status.model.label; },
-      call: function (stage, args, retry) {
-        return postJson('/api/ask', { stage: stage, args: args, retry: !!retry }, { 'x-sequitur': '1' }).then(function (r) {
+      call: function (stage, args, retry, opts) {
+        // the quicker setting asks the same model to think less before it answers
+        return postJson('/api/ask', { stage: stage, args: args, retry: !!retry, quick: !!(opts && opts.tier === 'default') }, { 'x-sequitur': '1' }).then(function (r) {
           if (r.ok && r.json && typeof r.json.text === 'string') return { text: r.json.text, truncated: !!r.json.truncated };
           var code = r.json && typeof r.json.code === 'string' ? r.json.code : '';
           throw { code: code || (r.status === 429 ? 'rate_limited' : r.status === 402 ? 'budget_exhausted' : r.status === 413 ? 'prompt_too_large' : 'upstream_error') };
@@ -1101,7 +1102,7 @@
     var alt = $('#via-claude');
     alt.hidden = !link;
     if (link) alt.querySelector('a').href = link;
-    $('#depth-wrap').hidden = !H.key;
+    $('#depth-wrap').hidden = !(H.key || free);
     $('#key-forget').hidden = !H.key;
     $('#key-use').textContent = H.key ? 'Replace the key' : 'Use this key';
     $('#privacy').textContent = building ? (H.key

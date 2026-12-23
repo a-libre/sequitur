@@ -99,6 +99,8 @@ test('settings come from the environment', () => {
   assert.equal(gateway.config({}, { effort: 'Low' }).effort, 'low');
   assert.equal(gateway.config({ SEQ_EFFORT: 'medium' }, { effort: 'low' }).effort, 'medium');
   assert.equal(gateway.config({}, { effort: 'ludicrous' }).effort, '');
+  assert.equal(gateway.config({}, {}).quickEffort, 'low', 'the quicker setting thinks less');
+  assert.equal(gateway.config({ SEQ_QUICK_EFFORT: 'minimal' }, { quickEffort: 'medium' }).quickEffort, 'minimal');
   const c = gateway.config({ SEQ_FREE: 'on', SEQ_MODEL: ' openai/gpt-5.6-luna ', SEQ_ALLOW_MODELS: 'a/b, c/d ,', SEQ_MAX_CHARS: '5', SEQ_ARTIFACT_URL: 'https://evil.example/x' }, {});
   assert.equal(c.free, true);
   assert.deepEqual(c.model, { id: 'openai/gpt-5.6-luna', label: 'GPT 5.6 Luna' });
@@ -110,7 +112,7 @@ test('settings come from the environment', () => {
   // the file in the repository supplies the settings, and an environment variable overrides it
   const file = { free: true, model: 'zai/glm-5.3-flash', maxChars: 30000, maxOutput: 9000, allowModels: ['a/b', 'c/d'], artifactUrl: 'https://claude.ai/artifact/xyz' };
   const f = gateway.config({}, file);
-  assert.deepEqual(f, { free: true, model: { id: 'zai/glm-5.3-flash', label: 'GLM 5.3 Flash' }, allow: ['a/b', 'c/d'], maxChars: 30000, maxOutput: 9000, rateMax: 60, artifactUrl: 'https://claude.ai/artifact/xyz' });
+  assert.deepEqual(f, { effort: '', quickEffort: 'low', free: true, model: { id: 'zai/glm-5.3-flash', label: 'GLM 5.3 Flash' }, allow: ['a/b', 'c/d'], maxChars: 30000, maxOutput: 9000, rateMax: 60, artifactUrl: 'https://claude.ai/artifact/xyz' });
   assert.equal(gateway.config({}, { rateMax: 500 }).rateMax, 500);
   assert.equal(gateway.config({ SEQ_RATE_MAX: '0' }, {}).rateMax, 60);
   assert.equal(gateway.config({ SEQ_FREE: 'off' }, file).free, false, 'the environment can switch free checks off');

@@ -103,23 +103,26 @@ The settings live in `sequitur.config.json`, so changing one is a commit. An env
 | `free` | `SEQ_FREE` | `true` in the file, or `on` in the variable, offers free checks. |
 | `model` | `SEQ_MODEL` | The AI Gateway model that reads free checks, for example `anthropic/claude-haiku-5.5`. |
 | `maxChars` | `SEQ_MAX_CHARS` | The longest text a free check reads. |
-| `maxOutput` | `SEQ_MAX_OUTPUT` | The most tokens one answer may use. |
+| `maxOutput` | `SEQ_MAX_OUTPUT` | The most tokens one answer may use. A model's thinking counts toward it, so a thinking model needs room. |
+| `effort` | `SEQ_EFFORT` | How hard the model thinks before it answers: `minimal`, `low`, `medium` or `high`. Left out, the model decides. |
+| `quickEffort` | `SEQ_QUICK_EFFORT` | The same, for a visitor who picks the quicker setting. The default is `low`. |
 | `artifactUrl` | `SEQ_ARTIFACT_URL` | The address of Sequitur inside Claude. The site offers it as an alternative when it is set. |
 | `rateMax` | `SEQ_RATE_MAX` | The most model calls one address may make in ten minutes. One check makes about six, and one build makes four to eight. The default is 60. |
 | `allowModels` | `SEQ_ALLOW_MODELS` | Extra models that a request may name. This is honoured on preview deployments only, and is used for model tests. |
 
 ## Choosing the model
 
-Free checks are read by `openai/gpt-oss-120b`, an open-weights model. It was chosen on 17 December 2026 by running the real pipeline on five texts:
+Free checks and builds are run by `anthropic/claude-haiku-5.5`. It was chosen on 22 December 2026, after the site's first model, `openai/gpt-oss-120b`, turned out to write poor arguments in build mode. The real build pipeline was run on the same theses with each model:
 
 | Model | Result |
 | --- | --- |
-| `openai/gpt-oss-120b` | Clean formulas, found the planted errors, about 1 cent and 45 seconds per check. Chosen. |
-| `openai/gpt-5-mini` | The same quality on the worked examples, at about four times the cost and more than twice the time. |
-| `openai/gpt-4.1-mini` | Wrote premises that restate the conclusion, which makes a weak argument look valid. Rejected. |
-| `google/gemini-2.5-flash-lite` | Fast and cheap, but its formulas often failed to parse and it missed the planted errors. Rejected. |
-| `google/gemini-2.5-flash` | Five to ten cents per check, and answers cut short. Rejected. |
-| `alibaba/qwen4-35b-a3b` | Several minutes per check, and answers cut short. Rejected. |
+| `anthropic/claude-haiku-5.5` | Sensible, distinct arguments on each side, sober ratings, and leaves that say what evidence would settle them. About 2 cents and two minutes per build, or about 1 cent and 75 seconds on the quicker setting. Chosen. |
+| `anthropic/claude-sonnet-5.5` | The best arguments and the most honest ratings, at 20 to 26 cents and two to three minutes per build. A visitor with their own Anthropic key gets it on the thorough setting. |
+| `openai/gpt-oss-120b` | About 1 cent and one minute per build, but the arguments were weak, and as a referee it rejected a line in 19 of 24 arguments, often with a poor counterexample. It was the best of the models that the gateway offers without paid credit, and it reads a text for a check well enough. |
+| `openai/gpt-5-mini` | More careful than GPT OSS, at about six times the cost and nearly three minutes for a build without the tree. |
+| `zai/glm-4.7`, `deepseek/deepseek-v3.1` | No better than GPT OSS. DeepSeek's arguments failed the prover. |
+
+The Claude models need paid AI Gateway credit. Without it the gateway refuses them, and `openai/gpt-oss-120b` is the fallback.
 
 To compare models again:
 

@@ -158,7 +158,7 @@ class Page:
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'free': True, 'model': {'label': 'Test Model 7'}, 'maxChars': 40000, 'artifactUrl': ''}))
         if url.startswith(BASE + '/api/ask'):
             body = json.loads(req.post_data)
-            self.asked.append({'stage': body['stage'], 'args': body['args'], 'retry': body.get('retry'), 'header': req.headers.get('x-sequitur')})
+            self.asked.append({'stage': body['stage'], 'args': body['args'], 'retry': body.get('retry'), 'header': req.headers.get('x-sequitur'), 'quick': body.get('quick')})
             script = self.hosted.get(body['stage'], [])
             if not script and body['stage'] == 'support':
                 script = [{'json': {'supports': [{'id': t['id'], 'leaf': True, 'basis': 'A record would settle it.'} for t in body['args'][0]['targets']]}}]
@@ -552,9 +552,10 @@ with sync_playwright() as pw:
     # H. the hosted site: the server builds the prompt, and the page sends only the thesis and the notes
     s = Page(pw, 'H hosted', BASE + '/', hosted={'construct': [{'json': broken()}], 'mend': [{'json': FIX}]})
     s.build_mode()
-    s.start(THESIS, notes='Keep it short.')
+    s.start(THESIS, notes='Keep it short.', depth='quick')
     st = s.settle()
     s.expect(st, error=None, sheets=[OK, OK, 'Valid, but a line does no work', OK], stages=['write:done', 'test:done', 'mend:done', 'referee:done', 'cross:done', 'support:done'])
+    check('H / on the quicker setting every call asks the model to think less', all(a['quick'] is True for a in s.asked), [a['quick'] for a in s.asked])
     check('H / the banner names the model', 'written by Test Model 7' in st['banner'], st['banner'])
     check('H / the page sent its calls with the site header', [a['stage'] for a in s.asked] == ['construct', 'mend', 'mend', 'referee', 'support'] and all(a['header'] == '1' for a in s.asked), [a['stage'] for a in s.asked])
     ref_args = s.asked[3]['args'][0]
