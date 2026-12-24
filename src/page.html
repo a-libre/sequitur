@@ -570,9 +570,18 @@ ol.how b{display:block;font-weight:500;color:var(--ink)}
     <li><div><b>Prove.</b> A prover built into this page tests each inference. It either finds a derivation, or it builds a concrete situation in which the premises are true and the conclusion is false.</div></li>
     <li><div><b>Repair.</b> When an inference fails, the model proposes the premises that are missing. The prover then confirms that they close the gap and that each one is needed.</div></li>
     <li><div><b>Recompute.</b> Reported statistics are recalculated from the numbers printed in the text: p-values from test statistics, percentages from counts, and more.</div></li>
-    <li><div><b>Judge.</b> The model rates the added premises, and the steps that no logic can certify, against named standards of reasoning.</div></li>
+    <li><div><b>Judge.</b> The model rates the added premises, and the steps that no logic can certify, against named standards of reasoning. A low rating has to name a specific rival explanation or objection, and give a reason to think that it holds in this case. The page then works out the verdict by a fixed rule.</div></li>
     <li><div><b>Write.</b> The model writes the checked argument as a short piece of plain prose, with every added premise marked. A second reading then turns that prose back into logic without seeing the proof, and the prover tests it.</div></li>
   </ol>
+
+  <h3>How the verdict is worked out</h3>
+  <ul class="plain">
+    <li>The model does not choose the verdict. It rates the parts, and this page combines the ratings with the prover&rsquo;s results.</li>
+    <li>The main conclusion is as secure as the weakest thing it needs: an added premise, a step that is not deductive, or an earlier conclusion that it uses. Anything the conclusion does not need is ignored.</li>
+    <li>If the author supports a claim in more than one way, one sound line of support is enough.</li>
+    <li>&ldquo;It follows, given reasonable unstated premises&rdquo; is the best result that an argument from evidence can get, because no evidence proves a conclusion by logic alone. It is a pass.</li>
+    <li>The ratings are judgments, and the same text can be rated differently on a second run. The page always shows the premise or step that set the verdict, so that you can disagree with it.</li>
+  </ul>
 
   <h3>Building an argument</h3>
   <ul class="plain">

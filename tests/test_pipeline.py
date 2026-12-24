@@ -493,5 +493,20 @@ with sync_playwright() as pw:
     check('Q / the page says why there is no brief', any('the prover found no valid version of argument 1' in n for n in st['briefNotes']), st['briefNotes'])
     s.close()
 
+    # R. ratings: a missing one is asked for once, a word from the other scale is read as its counterpart, and a low rating needs a reason
+    ap = json.loads(json.dumps(evd['appraisal']))
+    ap['bridges'] = [{'argument': 'A2', 'id': 'H1', 'rating': 'doubtful', 'reason': 'x', 'rival': 'A rival.', 'because': '', 'answer': ''}]
+    for x in ap['steps']: x['rating'] = 'plausible'
+    more = {'bridges': [{'argument': 'A2', 'id': 'H1', 'rating': 'contradicted', 'reason': 'Not used.'}, {'argument': 'A2', 'id': 'H2', 'rating': 'moderate', 'reason': 'Filled in.'}], 'steps': []}
+    cfgR = good(evd); cfgR['appraise'] = [{'json': ap}, {'json': more}]
+    s = Session(pw, 'R ratings', cfgR)
+    s.start(evd['text'])
+    st = s.settle()
+    s.expect(st, error=None, stages=ALL_DONE, verdict='It follows, given reasonable unstated premises')
+    got = s.page.evaluate("() => { const a = window.__sequitur.state.R.appraisal; return [a.bridges.map(b => b.id + ':' + b.rating), [...new Set(a.steps.map(x => x.rating))]]; }")
+    check('R / the ratings after the second ask', got == [['H1:plausible', 'H2:plausible'], ['moderate']], got)
+    check('R / asked exactly once more', st['calls'].count('appraise:complex') == 2, st['calls'])
+    s.close()
+
 print('\n' + ('ALL PASSED' if not fails else 'FAILED: ' + ', '.join(fails)))
 sys.exit(1 if fails else 0)

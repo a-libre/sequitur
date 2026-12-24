@@ -18,6 +18,25 @@ Paste a paper, an essay or a post, and Sequitur
 
 Every finding is labelled as machine-checked or judged.
 
+### The verdict
+
+The language model does not choose the verdict. It rates each added premise and each step that is not deductive, and `src/verdict.js` works the verdict out from those ratings and the prover's results.
+
+1. A line of support is as weak as the weakest thing it needs: an added premise, the step itself, or an earlier conclusion that it uses. A premise that the proof does not need is ignored.
+2. If the author supports a claim in more than one way, one sound line of support is enough. If no line is sound, the claim is as weak as the line that was written out in logic.
+3. Only what the main conclusion rests on counts. A weak side argument does not lower the verdict.
+
+| Weakest rating on the way to the conclusion | Verdict |
+| --- | --- |
+| Nothing had to be added, and every step is deductive | The conclusion follows |
+| Plausible premises and moderate steps, or better | It follows, given reasonable unstated premises |
+| A contestable premise or a weak step | It depends on contestable unstated premises |
+| A doubtful or contradicted premise, an unsupported step, or an argument with no valid version | The conclusion does not follow |
+
+A low rating must name a rival and give a positive reason to think that the rival holds in this case. If the reason is missing, the page raises the rating to plausible or moderate. If the model leaves something unrated, it is asked once more.
+
+`tests/verdict_cases/cases.json` holds the short arguments used to calibrate the ratings, in sound and flawed pairs built on the same facts. A change to the prompts for mapping or judging should be run against them.
+
 ### The plain-language brief
 
 The report opens with the argument as ordinary prose, above the formal detail. The brief is the shortest version of the argument that is formally valid, so it includes the premises that had to be added.
@@ -100,6 +119,7 @@ The page decides which mode it is in when it loads. If Claude's artifact runtime
 | `src/prompts.js` | The prompt for each stage. The browser and the server share this file. |
 | `src/examples.js` | Three worked checks and one worked build, analysed in advance. |
 | `src/brief.js` | The plain-language brief: what it must say, the faults in a draft, and the prover's test of the prose. |
+| `src/verdict.js` | The rule that works out the overall verdict from the ratings and the prover's results. |
 | `src/build.js` | The build mode: the run, the collisions, the confidence arithmetic and its report. |
 | `src/pdfout.js` | The PDF export: the layout in sheets and the drawing of each sheet. |
 | `src/app.js`, `src/page.html` | The pipeline and the page. |
