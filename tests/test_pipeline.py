@@ -296,6 +296,7 @@ with sync_playwright() as pw:
     st = s.settle()
     s.expect(st, resumeBtn=True, saved=True, stages=['map:done', 'formal:fail', 'check:todo', 'repair:todo', 'numbers:done', 'appraise:todo'])
     s.page.evaluate("() => localStorage.setItem('__phase', '1')")
+    s.page.wait_for_timeout(1500)   # the browser writes localStorage to disk a moment later
     s.page.reload()
     s.page.wait_for_timeout(900)
     st = s.page.evaluate(SNAP)
@@ -467,6 +468,7 @@ with sync_playwright() as pw:
     check('P / resume ran only the writing step', len(st['calls']) == n_before, st['calls'][n_before:])
     # a check saved before briefs existed has no brief: it comes back as unfinished, and resuming writes one
     s.page.evaluate("() => { const R = JSON.parse(localStorage.getItem('sequitur.v1.last')); delete R.brief; localStorage.setItem('sequitur.v1.last', JSON.stringify(R)); localStorage.setItem('__phase', '1'); }")
+    s.page.wait_for_timeout(1500)   # the browser writes localStorage to disk a moment later
     s.page.reload()
     s.page.wait_for_timeout(900)
     st = s.page.evaluate(SNAP)

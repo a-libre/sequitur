@@ -368,6 +368,15 @@
   var BRIDGE_RATINGS = ['uncontroversial', 'plausible', 'contestable', 'doubtful', 'contradicted'];
   var STEP_RATINGS = ['strong', 'moderate', 'weak', 'unsupported'];
   var VERDICTS = ['follows', 'follows_with_reasonable_assumptions', 'depends_on_contestable_assumptions', 'does_not_follow'];
+  // The two scales match level for level, so a word from the wrong scale is read as its counterpart.
+  var TO_BRIDGE = { strong: 'uncontroversial', moderate: 'plausible', weak: 'contestable', unsupported: 'doubtful' };
+  var TO_STEP = { uncontroversial: 'strong', plausible: 'moderate', contestable: 'weak', doubtful: 'unsupported', contradicted: 'unsupported' };
+  function onScale(x, list, other) {
+    if (!x || typeof x !== 'object') return null;
+    var r = str(x.rating).toLowerCase();
+    r = list.indexOf(r) >= 0 ? r : other[r];
+    return r ? Object.assign({}, x, { rating: r }) : null;
+  }
   // A low rating has to name a rival and give a reason to think that it holds. A bare possibility does not lower a rating.
   function heldTo(x, low, floor) {
     if (typeof x.because !== 'string' || low.indexOf(x.rating) < 0) return x.rating;
@@ -378,8 +387,8 @@
     return {
       verdict: VERDICTS.indexOf(a.verdict) >= 0 ? a.verdict : null,   // only results saved before the page worked the verdict out carry one
       headline: str(a.headline), explanation: str(a.explanation),
-      bridges: arr(a.bridges).map(function (b) { return b && typeof b === 'object' && BRIDGE_RATINGS.indexOf(b.rating) >= 0 ? { argument: str(b.argument), id: str(b.id), rating: heldTo(b, ['contestable', 'doubtful'], 'plausible'), reason: str(b.reason), rival: str(b.rival), because: str(b.because), answer: str(b.answer) } : null; }).filter(Boolean),
-      steps: arr(a.steps).map(function (s) { return s && typeof s === 'object' && STEP_RATINGS.indexOf(s.rating) >= 0 ? { step: str(s.step), rating: heldTo(s, ['weak', 'unsupported'], 'moderate'), standard: str(s.standard), reason: str(s.reason), would_need: str(s.would_need), rival: str(s.rival), because: str(s.because), answer: str(s.answer) } : null; }).filter(Boolean),
+      bridges: arr(a.bridges).map(function (b) { b = onScale(b, BRIDGE_RATINGS, TO_BRIDGE); return b ? { argument: str(b.argument), id: str(b.id), rating: heldTo(b, ['contestable', 'doubtful'], 'plausible'), reason: str(b.reason), rival: str(b.rival), because: str(b.because), answer: str(b.answer) } : null; }).filter(Boolean),
+      steps: arr(a.steps).map(function (s) { s = onScale(s, STEP_RATINGS, TO_STEP); return s ? { step: str(s.step), rating: heldTo(s, ['weak', 'unsupported'], 'moderate'), standard: str(s.standard), reason: str(s.reason), would_need: str(s.would_need), rival: str(s.rival), because: str(s.because), answer: str(s.answer) } : null; }).filter(Boolean),
       overreach: arr(a.overreach).map(function (o) { return o && typeof o === 'object' && str(o.claim) ? { claim: str(o.claim), issue: str(o.issue), explanation: str(o.explanation) } : null; }).filter(Boolean).slice(0, 8),
       fidelity: arr(a.fidelity).map(str).filter(Boolean).slice(0, 8)
     };
@@ -623,6 +632,36 @@
       counterexample_with_added_premises: c.repaired && c.repaired.countermodel ? c.repaired.countermodel.lines : undefined
     };
   }
+  // What the judging step left without a rating: added premises, and steps that are not deductive.
+  function unrated(R, ap) {
+    var out = [];
+    R.formal.arguments.forEach(function (a) {
+      a.bridges.forEach(function (b, i) {
+        var id = 'H' + (i + 1);
+        if (!ap.bridges.some(function (x) { return x.argument === a.id && x.id === id; })) out.push({ argument: a.id, id: id });
+      });
+    });
+    R.map.steps.forEach(function (s) { if (s.kind !== 'deductive' && !ap.steps.some(function (x) { return x.step === s.id; })) out.push({ step: s.id }); });
+    return out;
+  }
+  /* Rate everything once. If a rating is missing, ask for the missing ones a single time.
+   * The page works the verdict out, whatever the reply says. */
+  function appraise(R, text, o) {
+    var digest = appraisalDigest(R);
+    return ask('appraise', [text, digest], o).then(function (raw) {
+      var ap = normalizeAppraisal(raw), left = unrated(R, ap);
+      ap.verdict = null;
+      if (!left.length) return ap;
+      return ask('appraise', [text, Object.assign({}, digest, { still_to_rate: left })], { tier: o.tier, stage: 'appraise' }).then(function (again) {
+        var more = normalizeAppraisal(again);
+        left.forEach(function (x) {
+          var got = (x.step ? more.steps : more.bridges).filter(function (y) { return x.step ? y.step === x.step : y.argument === x.argument && y.id === x.id; })[0];
+          if (got) (x.step ? ap.steps : ap.bridges).push(got);
+        });
+        return ap;
+      }, function (e) { if (isCancel(e)) throw e; return ap; });
+    });
+  }
   function appraisalDigest(R) {
     var byId = {}; R.map.nodes.forEach(function (n) { byId[n.id] = n.text; });
     return {
@@ -785,9 +824,8 @@
       renderReport();
       if (R.appraisal) { syncStage(R, 'appraise'); return null; }
       setStage('appraise', 'run');
-      return ask('appraise', [text, appraisalDigest(R)], opts('appraise')).then(function (a) {
-        // the page works the verdict out, whatever the reply says
-        R.appraisal = normalizeAppraisal(a); R.appraisal.verdict = null; R.edited = {}; checkpoint(R); syncStage(R, 'appraise');
+      return appraise(R, text, opts('appraise')).then(function (a) {
+        R.appraisal = a; R.edited = {}; checkpoint(R); syncStage(R, 'appraise');
       }, function (e) {
         if (isCancel(e)) throw e;
         softError = e;
@@ -1261,6 +1299,7 @@
     return { judged: false, spec: { glyph: '\u22A2', cls: 'ok', label: 'Every formal step is valid as stated' } };
   }
 
+  var UNRATED = 'It was not rated, so the verdict treats it as contestable.';
   /* The one line or step that sets the verdict, in words. Nothing is said when the conclusion follows outright. */
   function turnsOn(R, o) {
     var by = o.by;
@@ -1268,11 +1307,11 @@
     var arg = by.arg && R.formal.arguments.filter(function (a) { return a.id === by.arg; })[0];
     if (by.type === 'bridge') {
       var i = Number(by.id.slice(1)) - 1, r = R.appraisal.bridges.filter(function (b) { return b.argument === by.arg && b.id === by.id; })[0];
-      return { lead: 'It turns on this unstated premise', text: arg.bridges[i].reading, rating: by.rating && RATE_BRIDGE[by.rating], reason: r ? r.reason : '' };
+      return { lead: 'It turns on this unstated premise', text: arg.bridges[i].reading, rating: by.rating && RATE_BRIDGE[by.rating], reason: r ? r.reason : UNRATED };
     }
     if (by.type === 'step') {
       var s = R.map.steps.filter(function (x) { return x.id === by.step; })[0], q = R.appraisal.steps.filter(function (x) { return x.step === by.step; })[0], to = nodeById(R)[s.to];
-      return { lead: 'It turns on the step to this claim', text: to ? to.text : '', rating: by.rating && RATE_STEP[by.rating], reason: q ? q.reason : '' };
+      return { lead: 'It turns on the step to this claim', text: to ? to.text : '', rating: by.rating && RATE_STEP[by.rating], reason: q ? q.reason : UNRATED };
     }
     return { lead: by.type === 'inconsistent' ? 'The premises of this argument contradict each other' : 'No added premises were found that make this argument valid', text: arg ? arg.title + '.' : '', rating: null, reason: '' };
   }
