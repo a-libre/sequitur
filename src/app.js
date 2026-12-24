@@ -368,13 +368,18 @@
   var BRIDGE_RATINGS = ['uncontroversial', 'plausible', 'contestable', 'doubtful', 'contradicted'];
   var STEP_RATINGS = ['strong', 'moderate', 'weak', 'unsupported'];
   var VERDICTS = ['follows', 'follows_with_reasonable_assumptions', 'depends_on_contestable_assumptions', 'does_not_follow'];
+  // A low rating has to name a rival and give a reason to think that it holds. A bare possibility does not lower a rating.
+  function heldTo(x, low, floor) {
+    if (typeof x.because !== 'string' || low.indexOf(x.rating) < 0) return x.rating;
+    return x.because.trim() ? x.rating : floor;
+  }
   function normalizeAppraisal(a) {
     a = a && typeof a === 'object' ? a : {};
     return {
       verdict: VERDICTS.indexOf(a.verdict) >= 0 ? a.verdict : null,   // only results saved before the page worked the verdict out carry one
       headline: str(a.headline), explanation: str(a.explanation),
-      bridges: arr(a.bridges).map(function (b) { return b && typeof b === 'object' && BRIDGE_RATINGS.indexOf(b.rating) >= 0 ? { argument: str(b.argument), id: str(b.id), rating: b.rating, reason: str(b.reason), rival: str(b.rival), answer: str(b.answer) } : null; }).filter(Boolean),
-      steps: arr(a.steps).map(function (s) { return s && typeof s === 'object' && STEP_RATINGS.indexOf(s.rating) >= 0 ? { step: str(s.step), rating: s.rating, standard: str(s.standard), reason: str(s.reason), would_need: str(s.would_need), rival: str(s.rival), answer: str(s.answer) } : null; }).filter(Boolean),
+      bridges: arr(a.bridges).map(function (b) { return b && typeof b === 'object' && BRIDGE_RATINGS.indexOf(b.rating) >= 0 ? { argument: str(b.argument), id: str(b.id), rating: heldTo(b, ['contestable', 'doubtful'], 'plausible'), reason: str(b.reason), rival: str(b.rival), because: str(b.because), answer: str(b.answer) } : null; }).filter(Boolean),
+      steps: arr(a.steps).map(function (s) { return s && typeof s === 'object' && STEP_RATINGS.indexOf(s.rating) >= 0 ? { step: str(s.step), rating: heldTo(s, ['weak', 'unsupported'], 'moderate'), standard: str(s.standard), reason: str(s.reason), would_need: str(s.would_need), rival: str(s.rival), because: str(s.because), answer: str(s.answer) } : null; }).filter(Boolean),
       overreach: arr(a.overreach).map(function (o) { return o && typeof o === 'object' && str(o.claim) ? { claim: str(o.claim), issue: str(o.issue), explanation: str(o.explanation) } : null; }).filter(Boolean).slice(0, 8),
       fidelity: arr(a.fidelity).map(str).filter(Boolean).slice(0, 8)
     };
