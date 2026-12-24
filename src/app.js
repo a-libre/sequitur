@@ -4,7 +4,7 @@
   var MAX_TEXT = 120000;
   var LS_KEY = 'sequitur.v1.last';
   var MODE_KEY = 'sequitur.v1.mode';
-  var Logic = window.SequiturLogic, Stats = window.SequiturStats, P = window.SEQ_PROMPTS, EXAMPLES = window.SEQ_EXAMPLES, BRIEF = window.SEQ_BRIEF;
+  var Logic = window.SequiturLogic, Stats = window.SequiturStats, P = window.SEQ_PROMPTS, EXAMPLES = window.SEQ_EXAMPLES, BRIEF = window.SEQ_BRIEF, VERDICT_RULE = window.SEQ_VERDICT;
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   // the depth of a check is a pair of pressed-state buttons
@@ -371,10 +371,10 @@
   function normalizeAppraisal(a) {
     a = a && typeof a === 'object' ? a : {};
     return {
-      verdict: VERDICTS.indexOf(a.verdict) >= 0 ? a.verdict : null,
+      verdict: VERDICTS.indexOf(a.verdict) >= 0 ? a.verdict : null,   // only results saved before the page worked the verdict out carry one
       headline: str(a.headline), explanation: str(a.explanation),
-      bridges: arr(a.bridges).map(function (b) { return b && typeof b === 'object' && BRIDGE_RATINGS.indexOf(b.rating) >= 0 ? { argument: str(b.argument), id: str(b.id), rating: b.rating, reason: str(b.reason) } : null; }).filter(Boolean),
-      steps: arr(a.steps).map(function (s) { return s && typeof s === 'object' && STEP_RATINGS.indexOf(s.rating) >= 0 ? { step: str(s.step), rating: s.rating, standard: str(s.standard), reason: str(s.reason), would_need: str(s.would_need) } : null; }).filter(Boolean),
+      bridges: arr(a.bridges).map(function (b) { return b && typeof b === 'object' && BRIDGE_RATINGS.indexOf(b.rating) >= 0 ? { argument: str(b.argument), id: str(b.id), rating: b.rating, reason: str(b.reason), rival: str(b.rival), answer: str(b.answer) } : null; }).filter(Boolean),
+      steps: arr(a.steps).map(function (s) { return s && typeof s === 'object' && STEP_RATINGS.indexOf(s.rating) >= 0 ? { step: str(s.step), rating: s.rating, standard: str(s.standard), reason: str(s.reason), would_need: str(s.would_need), rival: str(s.rival), answer: str(s.answer) } : null; }).filter(Boolean),
       overreach: arr(a.overreach).map(function (o) { return o && typeof o === 'object' && str(o.claim) ? { claim: str(o.claim), issue: str(o.issue), explanation: str(o.explanation) } : null; }).filter(Boolean).slice(0, 8),
       fidelity: arr(a.fidelity).map(str).filter(Boolean).slice(0, 8)
     };
@@ -781,7 +781,8 @@
       if (R.appraisal) { syncStage(R, 'appraise'); return null; }
       setStage('appraise', 'run');
       return ask('appraise', [text, appraisalDigest(R)], opts('appraise')).then(function (a) {
-        R.appraisal = normalizeAppraisal(a); R.edited = {}; checkpoint(R); syncStage(R, 'appraise');
+        // the page works the verdict out, whatever the reply says
+        R.appraisal = normalizeAppraisal(a); R.appraisal.verdict = null; R.edited = {}; checkpoint(R); syncStage(R, 'appraise');
       }, function (e) {
         if (isCancel(e)) throw e;
         softError = e;
@@ -1243,17 +1244,32 @@
     var hard = ks.some(function (k) { return k === 'invalid' || k === 'inconsistent'; });
     var soft = ks.some(function (k) { return k === 'unknown' || k === 'syntax' || k === 'error'; });
     var repaired = ks.some(function (k) { return k === 'repaired'; });
-    var v = R.appraisal && R.appraisal.verdict;
-    if (v && !pending) {
-      if (hard) v = 'does_not_follow';
-      else if (v === 'follows' && repaired) v = 'follows_with_reasonable_assumptions';
-      return { judged: true, v: v, spec: VERDICT[v] };
+    if (R.appraisal && !pending) {
+      // a result saved before the page worked the verdict out keeps the verdict it was given, because its explanation was written for it
+      var w = R.source !== 'example' && R.appraisal.verdict ? { verdict: hard ? 'does_not_follow' : R.appraisal.verdict } : VERDICT_RULE.work(R, S.checks, argStatus);
+      if (w) return { judged: true, v: w.verdict, spec: VERDICT[w.verdict], by: w.by || null };
     }
     if (pending) return { judged: false, spec: S.running ? { glyph: '\u2026', cls: 'muted', label: 'Working on it' } : { glyph: '?', cls: 'muted', label: 'The check did not finish' } };
     if (hard) return { judged: false, spec: { glyph: '\u22AC', cls: 'bad', label: 'As stated, the conclusion does not follow' } };
     if (soft) return { judged: false, spec: { glyph: '?', cls: 'muted', label: 'The prover could not settle every step' } };
     if (repaired) return { judged: false, spec: { glyph: '\u22A2', cls: 'warn', label: 'Valid only with added premises' } };
     return { judged: false, spec: { glyph: '\u22A2', cls: 'ok', label: 'Every formal step is valid as stated' } };
+  }
+
+  /* The one line or step that sets the verdict, in words. Nothing is said when the conclusion follows outright. */
+  function turnsOn(R, o) {
+    var by = o.by;
+    if (!by || o.v === 'follows') return null;
+    var arg = by.arg && R.formal.arguments.filter(function (a) { return a.id === by.arg; })[0];
+    if (by.type === 'bridge') {
+      var i = Number(by.id.slice(1)) - 1, r = R.appraisal.bridges.filter(function (b) { return b.argument === by.arg && b.id === by.id; })[0];
+      return { lead: 'It turns on this unstated premise', text: arg.bridges[i].reading, rating: by.rating && RATE_BRIDGE[by.rating], reason: r ? r.reason : '' };
+    }
+    if (by.type === 'step') {
+      var s = R.map.steps.filter(function (x) { return x.id === by.step; })[0], q = R.appraisal.steps.filter(function (x) { return x.step === by.step; })[0], to = nodeById(R)[s.to];
+      return { lead: 'It turns on the step to this claim', text: to ? to.text : '', rating: by.rating && RATE_STEP[by.rating], reason: q ? q.reason : '' };
+    }
+    return { lead: by.type === 'inconsistent' ? 'The premises of this argument contradict each other' : 'No added premises were found that make this argument valid', text: arg ? arg.title + '.' : '', rating: null, reason: '' };
   }
 
   function renderReport() {
@@ -1288,11 +1304,13 @@
     h += '<p class="thesis"><span class="thesis-tag">Conclusion tested</span> ' + esc(R.map.thesis) + '</p>';
     if (ap && ap.headline) h += '<p class="vhead"><mark>' + esc(ap.headline) + '</mark></p>';
     if (ap && ap.explanation) h += '<p class="vexp">' + esc(ap.explanation) + '</p>';
-    if (ap && (ap.headline || ap.explanation)) h += '<p class="vprov">' + prov('judged') + ' The verdict and its explanation are ' + esc(who(R)) + '\u2019s reading of the checked results.</p>';
+    var t = o.judged ? turnsOn(R, o) : null;
+    if (t) h += '<p class="vturn"><span class="lbl">' + esc(t.lead) + '</span> ' + esc(t.text) + (t.rating ? ' ' + chip(t.rating[0], t.rating[1]) : '') + (t.reason ? '<span class="vwhy">' + esc(t.reason) + '</span>' : '') + '</p>';
+    if (ap && (ap.headline || ap.explanation)) h += '<p class="vprov">' + prov('judged') + (ap.verdict && R.source !== 'example' ? ' The verdict and its explanation are ' + esc(who(R)) + '\u2019s reading of the checked results.' : ' ' + esc(cap(who(R))) + ' rated each added premise and each step that is not deductive. The page works the verdict out from those ratings and the prover\u2019s results by a fixed rule: the main conclusion is as secure as the weakest thing it needs.') + '</p>';
     h += '<dl class="tally"><div><dt>' + prov('machine') + '</dt><dd>' + esc(plural(args.length, 'argument', 'arguments') + (nNums ? ' and ' + plural(nNums, 'figure', 'figures') : '')) + '</dd></div>' +
       '<div><dt>' + prov('judged') + '</dt><dd>' + esc(plural(nBridges, 'added premise', 'added premises') + ' and ' + plural(nSteps, 'inferential step', 'inferential steps')) + '</dd></div></dl>';
     if (R.source === 'live' && !ap && !S.running && R.formal) h += '<p class="note-edit">The judging step has not run, so the added premises and the steps that are not deductive are unrated. Resume the check above to run it. The machine-checked results are complete.</p>';
-    if (R.edited && Object.keys(R.edited).length) h += '<p class="note-edit">You edited the formal version of at least one argument. The machine results are current. The judged ratings and this verdict were written for the original version. To bring them up to date, open the list of steps above and run the judging step again.</p>';
+    if (R.edited && Object.keys(R.edited).length) h += '<p class="note-edit">You edited the formal version of at least one argument. The machine results are current. The judged ratings were written for the original version. To bring them up to date, open the list of steps above and run the judging step again.</p>';
     h += '</div></section>';
     return h;
   }
@@ -1668,6 +1686,8 @@
     L.push('**' + o.spec.label + '.** ' + (ap && ap.headline ? ap.headline : ''), '');
     L.push('Conclusion tested: ' + R.map.thesis, '');
     if (ap && ap.explanation) L.push(ap.explanation, '');
+    var tn = o.judged ? turnsOn(R, o) : null;
+    if (tn) L.push('**' + tn.lead + '.** ' + tn.text + (tn.rating ? ' [judged] ' + tn.rating[1] + '.' : '') + (tn.reason ? ' ' + tn.reason : ''), '');
     L.push('Findings marked [machine] were computed by a prover or by arithmetic. Findings marked [judged] are ' + who(R) + '\u2019s assessment.', '');
     var bplan = R.brief && R.brief.sentences ? briefPlan(R) : null;
     if (bplan && bplan.ok) {

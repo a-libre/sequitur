@@ -216,7 +216,7 @@ with sync_playwright() as pw:
     s.expect(st, source='live', resumeBtn=True, progressTitle='This check is not finished',
              stages=['map:done', 'formal:done', 'check:done', 'repair:done', 'numbers:fail', 'appraise:done'],
              sheets=['Valid as stated', 'Valid only with 1 added premise'],
-             verdict='It follows, given reasonable unstated premises',
+             verdict='The conclusion does not follow',   # worked out from the ratings, not taken from the reply
              calls=['map:default', 'numbers:default', 'formal:default', 'fix:default', 'repair:default', 'repair:default', 'appraise:default'])
     check('B / error offers to resume', st['error'] is not None and 'Resume the check' in st['error'], st['error'])
     s.page.click('#progress [data-act=resume]')
