@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 """End-to-end tests of the page with scripted stand-ins for Claude and for the Exa connector."""
+import functools
+import http.server
 import json
 import subprocess
 import sys
+import threading
 from playwright.sync_api import sync_playwright
 
 import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URL = 'file://' + ROOT + '/dist/artifact.html'
+# served over http: a browser sometimes drops the localStorage of a file:// page when the page reloads
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+_srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=ROOT + '/dist'))
+threading.Thread(target=_srv.serve_forever, daemon=True).start()
+URL = 'http://127.0.0.1:%d/artifact.html' % _srv.server_address[1]
 EX = json.loads(subprocess.check_output(['node', '-e', "console.log(JSON.stringify(require('" + ROOT + "/src/examples.js')))"]))
 by_key = {e['key']: e for e in EX}
 
@@ -296,7 +304,6 @@ with sync_playwright() as pw:
     st = s.settle()
     s.expect(st, resumeBtn=True, saved=True, stages=['map:done', 'formal:fail', 'check:todo', 'repair:todo', 'numbers:done', 'appraise:todo'])
     s.page.evaluate("() => localStorage.setItem('__phase', '1')")
-    s.page.wait_for_timeout(1500)   # the browser writes localStorage to disk a moment later
     s.page.reload()
     s.page.wait_for_timeout(900)
     st = s.page.evaluate(SNAP)
@@ -468,7 +475,6 @@ with sync_playwright() as pw:
     check('P / resume ran only the writing step', len(st['calls']) == n_before, st['calls'][n_before:])
     # a check saved before briefs existed has no brief: it comes back as unfinished, and resuming writes one
     s.page.evaluate("() => { const R = JSON.parse(localStorage.getItem('sequitur.v1.last')); delete R.brief; localStorage.setItem('sequitur.v1.last', JSON.stringify(R)); localStorage.setItem('__phase', '1'); }")
-    s.page.wait_for_timeout(1500)   # the browser writes localStorage to disk a moment later
     s.page.reload()
     s.page.wait_for_timeout(900)
     st = s.page.evaluate(SNAP)
